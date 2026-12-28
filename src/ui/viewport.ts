@@ -175,8 +175,9 @@ export class Viewport {
 
     const skinned = Boolean((object as THREE.SkinnedMesh).isSkinnedMesh);
     const bone = Boolean((object as THREE.Bone).isBone);
-    if (!skinned) {
-      this.transform.attach(object);
+    const target = this.resolveTransformTarget(object);
+    if (target) {
+      this.transform.attach(target);
       this.transform.setSpace(this.transform.mode === 'rotate' ? 'local' : 'world');
     }
     if (!skinned && !bone) {
@@ -186,6 +187,50 @@ export class Viewport {
         this.selectionBox.visible = true;
       }
     }
+  }
+
+  /**
+   * Picks the node TransformControls should drive. Skinned meshes pose through
+   * their skeleton, so redirect them to their dominant driving bone (or the
+   * owning group when no usable bone is found). Static objects attach directly.
+   */
+  private resolveTransformTarget(object: THREE.Object3D): THREE.Object3D | null {
+    const mesh = object as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return object;
+
+    const drivingBone = this.findDrivingBone(mesh);
+    if (drivingBone && this.isDescendant(drivingBone)) return drivingBone;
+    if (mesh.parent && this.isDescendant(mesh.parent)) return mesh.parent;
+    return this.assetRoot && this.isDescendant(this.assetRoot) ? this.assetRoot : null;
+  }
+
+  private findDrivingBone(mesh: THREE.SkinnedMesh): THREE.Bone | null {
+    const bones = mesh.skeleton?.bones ?? [];
+    if (bones.length === 0) return null;
+    if (bones.length === 1) return bones[0] as THREE.Bone;
+
+    const skinIndex = mesh.geometry.getAttribute('skinIndex');
+    const skinWeight = mesh.geometry.getAttribute('skinWeight');
+    if (!skinIndex || !skinWeight) return bones[0] as THREE.Bone;
+
+    const totals = new Float64Array(bones.length);
+    const count = Math.min(skinIndex.count, skinWeight.count);
+    for (let i = 0; i < count; i++) {
+      for (let slot = 0; slot < 4; slot++) {
+        const index = skinIndex.getComponent(i, slot);
+        const weight = skinWeight.getComponent(i, slot);
+        if (index < totals.length && weight > 0) totals[index] += weight;
+      }
+    }
+    let bestIndex = -1;
+    let bestWeight = 0;
+    for (let i = 0; i < totals.length; i++) {
+      if (totals[i] > bestWeight) {
+        bestWeight = totals[i];
+        bestIndex = i;
+      }
+    }
+    return (bestIndex >= 0 ? bones[bestIndex] : bones[0]) as THREE.Bone;
   }
 
   setMode(mode: TransformMode): void {

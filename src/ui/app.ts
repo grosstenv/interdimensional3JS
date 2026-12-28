@@ -454,7 +454,16 @@ export class StudioApp {
   private setMode(mode: TransformMode): void {
     this.viewport.setMode(mode);
     this.topbar.setMode(mode);
+    this.ensureGizmoSelection();
     this.setStatus(`${MODE_LABELS[mode]} tool active.`, 'info');
+  }
+
+  /** Ensures a transform tool has something selected so its gizmo is visible. */
+  private ensureGizmoSelection(): void {
+    if (this.selected && this.isInAsset(this.selected)) return;
+    if (this.studio.describe().stats.objects === 0) return;
+    const candidate = this.studio.root.children[0] ?? this.studio.root;
+    this.selectObject(candidate);
   }
 
   private setView(view: CameraView, announce = true): void {
