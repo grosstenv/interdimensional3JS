@@ -1,0 +1,104 @@
+# interdimensionalJS agent guide
+
+Write a TypeScript builder script that constructs a Three.js scene with the injected helpers, then verify it with `inspect` and `shot` and export it. Builder scripts cannot use runtime imports (type-only imports are erased). Compile errors leave the current scene untouched; runtime errors clear it and roll back to the last good build.
+
+## CLI
+
+Run from the repo root (`npm install`; `npx playwright install chromium` once for headless fallback):
+
+```bash
+npm run dev                                   # http://127.0.0.1:5173 for interactive use
+npm run --silent agent -- status
+npm run --silent agent -- exec model.ts       # or "-" for stdin, or -e '<code>' (--source name.ts)
+npm run --silent agent -- shot --view perspective --out shots/model.png
+npm run --silent agent -- shot --script model.ts --views perspective,front,side --clip Wave --time 0.8 --out shots/turn.png
+npm run --silent agent -- export glb --script model.ts --clip Wave --out model.glb   # glb | obj | ts
+npm run --silent agent -- inspect --script model.ts --name Arm --json
+npm run --silent agent -- reset
+```
+
+- `shot`: `--view`/`--views perspective,front,side,top`; `--width`/`--height` default 1024x768; `--clip`, `--time`, `--pause` freeze a deterministic pose; `--no-clean` shows grid/helpers/skeleton/gizmo (clean by default). Multi-view `--out file.png` writes `file-perspective.png`, `file-front.png`, ...; default output is `shots/<view>.png`.
+- `export`: `glb` carries skeleton and clips; `ts` is a standalone `createModel()` module; `obj` is static and ignores `--clip`. `--filename` overrides the embedded name; default output is the suggested filename in the current directory.
+- The CLI drives a connected interactive browser tab when present (shared scene state). Otherwise it starts the dev server if needed and runs a fresh headless Chromium per command: state is isolated, so pass `--script` for build-then-shot/export/inspect, or keep the dev server open in a browser. `--url` or `STUDIO_URL` targets another dev server. Exit code is non-zero on failed builds or commands. Use `--silent` when piping `inspect --json`.
+
+## HTTP bridge (dev server only)
+
+Loopback-only JSON endpoints with no auth or CORS headers; used by the browser client and CLI:
+
+- `GET /__agent/health` -> `{ ok, clients, interactive, headless }`
+- `POST /__agent/command` body `{ target?: "auto"|"interactive"|"headless", timeoutMs?, command }` -> `{ id, ok, clientId?, clientKind?, result?, error? }`
+- Browser side (automatic): `GET /__agent/poll?clientId=&kind=` long-poll, `POST /__agent/result`.
+
+Commands and `result` shapes (`exec`/`reset` -> `{ ok, outcome, durationMs, error?, scene }`; `shot` -> `{ captures: [{ view, width, height, mime, base64 }] }`; `export` -> `{ format, encoding, data, bytes, filename, clipNames }`; `inspect` -> `{ scene, ui, object }`):
+
+- `{ "type": "ping" }`
+- `{ "type": "exec", "code": "...", "source": "model.ts" }`
+- `{ "type": "inspect", "name": "Arm" }` (omit `name` for the current selection)
+- `{ "type": "reset" }`
+- `{ "type": "shot", "views": ["perspective"], "width": 1024, "height": 768, "clean": true, "clip": "Wave", "time": 0.8, "pause": false }`
+- `{ "type": "export", "format": "glb", "clip": "Wave", "filename": "model.glb" }`
+
+Example: `curl -s http://127.0.0.1:5173/__agent/command -H 'Content-Type: application/json' -d '{"command":{"type":"inspect"}}'`. Protocol types live in `src/bridge/protocol.ts`.
+
+## Engine and builder API
+
+```ts
+// Builder: export default async function ({ studio, THREE, geo, mat, csg, rig, anim }: StudioContext) { ... }
+// studio: DOM-free asset workspace. root is exported; clips is AnimationClip[].
+studio.add(object, parent?); studio.mesh(geometry, material, name?); studio.group(name?);
+studio.clear(); studio.describe(); studio.context; studio.root: THREE.Group; studio.clips: THREE.AnimationClip[];
+
+// geo: metres and radians. Vec3 = [x, y, z].
+// PrimitiveOptions = { position?, rotation?, scale?, segments?, widthSegments?, heightSegments?, depthSegments?, openEnded?, arc? }
+geo.box(width?, height?, depth?, options?); geo.roundedBox(width?, height?, depth?, radius?, options?);
+geo.sphere(radius?, options?); geo.cylinder(radiusTop?, radiusBottom?, height?, options?);
+geo.cone(radius?, height?, options?); geo.torus(radius?, tube?, options?);
+geo.capsule(radius?, length?, options?); geo.plane(width?, height?, options?); geo.circle(radius?, options?);
+geo.apply(geometry, { position?, rotation?, scale? }); geo.merge(geometries[], useGroups?);
+geo.smooth(geometry, creaseDeg?); geo.dispose(geometry);
+
+// mat: PBR presets; options = THREE.MeshStandardMaterialParameters (color may also be passed in options).
+mat.pbr(color?, options?); mat.metal(color?, options?); mat.plastic(color?, options?); mat.glow(color?, intensity?, options?);
+// csg: baked geometries in a shared space; returns a new BufferGeometry.
+csg.union(base, ...tools); csg.subtract(base, ...tools); csg.intersect(base, ...tools);
+
+// rig: bones listed parent-first; names must match /^[A-Za-z_][A-Za-z0-9_]*$/ (dots break glTF tracks).
+// BoneSpec = { name, parent?, position?, rotation?, tail? }; add rig.root to studio.root once.
+rig.buildSkeleton(specs): Rig; rig.helper(rig): THREE.SkeletonHelper; // helper is preview-only; never add to root
+// SkinOptions = { maxInfluences? (1-4, default 4), power? (default 4), minWeight? (0.04), filter?(boneName), rigid?(boneName) }
+rig.skinned(geometry, material, rig, options?): THREE.SkinnedMesh; // geometry must be in the rig's rest space
+
+// anim: keys = [timeSeconds, [x, y, z]]; rotations are XYZ Euler degrees; positions/scales are local.
+anim.rotationTrack(target, keys, order?): THREE.QuaternionKeyframeTrack;
+anim.positionTrack(target, keys): THREE.VectorKeyframeTrack; anim.scaleTrack(target, keys): THREE.VectorKeyframeTrack;
+anim.clip(name, durationSeconds, tracks, loop? = true): THREE.AnimationClip; // loop hint in clip.userData.loop
+
+// exports (src/engine): buildGLB(root, clips), buildOBJ(root), generateModelCode(root, clips)
+exportScene(root, clips, format: 'glb' | 'obj' | 'ts', { clip?, filename? }): Promise<SceneExport>;
+```
+
+Animation targets are bone or object names. The viewport auto-plays the first clip on each build; playback controls live in the Timeline panel.
+
+## Minimal rigged, animated model
+
+```ts
+export default async function ({ studio, geo, mat, rig, anim }: StudioContext) {
+  const shell = mat.plastic(0xff7a2e, { roughness: 0.4 });
+  shell.name = 'Orange Shell';
+  const bones = rig.buildSkeleton([
+    { name: 'root', position: [0, 0.5, 0] },
+    { name: 'arm', parent: 'root', position: [0.5, 0.45, 0], tail: [0, 1.0, 0] },
+  ]);
+  studio.add(bones.root);
+  const body = rig.skinned(geo.box(1, 1, 0.7, { position: [0, 0.5, 0] }), shell, bones, { rigid: 'root' });
+  body.name = 'Body';
+  studio.add(body);
+  const arm = rig.skinned(geo.capsule(0.16, 0.9, { position: [0.5, 1.4, 0] }), shell, bones, { rigid: 'arm' });
+  arm.name = 'Arm';
+  studio.add(arm);
+  studio.clips.push(anim.clip('Wave', 1.6, [
+    anim.rotationTrack('arm', [[0, [0, 0, 0]], [0.4, [0, 0, 28]], [0.8, [0, 0, -28]], [1.2, [0, 0, 28]], [1.6, [0, 0, 0]]]),
+    anim.positionTrack('root', [[0, [0, 0.5, 0]], [0.8, [0, 0.6, 0]], [1.6, [0, 0.5, 0]]]),
+  ]));
+}
+```

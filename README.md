@@ -1,10 +1,60 @@
 # interdimensionalJS
 
-An AI-native 3D modeling, rigging, and scene studio built on Vite, TypeScript, and Three.js. Build procedural, rigged, animated models in the live viewport or from external coding agents, then export standard `.glb`, `.obj`, or standalone Three.js TypeScript.
+interdimensionalJS is a browser-native, AI-friendly 3D modeling, rigging, and animation studio built on Vite, TypeScript, and Three.js. Write TypeScript builder scripts in the built-in editor and watch procedural models rebuild live in a Blender-style viewport — or let an external coding agent drive the same studio through a local CLI and HTTP bridge.
 
-## Status
+## Features
 
-Under active development. Usage, architecture, and agent instructions will be documented here as the studio comes online.
+- **Live viewport:** PBR preview lighting and shadows, orbit/pan/zoom, click selection, move/rotate/scale gizmo for meshes, groups, and bones, skeleton/grid/wireframe helpers, preset views (perspective, front, side, top), and frame-selection shortcuts.
+- **Script-first modeling:** in-browser TypeScript transpilation with a CodeMirror editor. Compile errors leave the current scene untouched; runtime errors roll back to the last good build.
+- **Procedural toolkit:** transformed primitives, smoothed normals, geometry merging, CSG union/subtract/intersect, PBR material presets, and exportable lights.
+- **Rigging and animation:** named bone hierarchies, automatic proximity skinning (or rigid bone binding), quaternion/position/scale keyframes, looping clips, and a timeline with transport, scrubbing, speed, and loop controls.
+- **Scene panels:** hierarchy tree, inspector for transforms, materials, and lights, and an animation timeline.
+- **Exports:** binary glTF (`.glb` with skeleton and selected clips), Wavefront OBJ (static pose), and standalone Three.js TypeScript (`createModel()`), downloadable from the topbar.
+- **Built-in demo "Spark":** a procedural, CSG-sculpted, skinned robot with a 17-bone rig and `Idle`/`Wave` clips.
+- **Agent bridge and CLI:** a long-poll bridge inside the Vite dev server plus a command-line client for building scripts, inspecting scenes, capturing clean screenshots, and exporting files from the same live studio.
+
+## Quick start
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+npx playwright install chromium   # only needed for the headless agent CLI fallback
+npm run dev                       # open http://127.0.0.1:5173
+npm run build                     # type-check and production bundle
+```
+
+Edit the builder script on the left and press **Ctrl/Cmd+Enter** or the **Run** button to rebuild. Other shortcuts: `W`/`E`/`R` switch move/rotate/scale, `F` frames the selection or scene, and `Space` toggles playback.
+
+### Agent CLI in brief
+
+```bash
+npm run --silent agent -- status
+npm run --silent agent -- exec model.ts
+npm run --silent agent -- shot --script model.ts --clip Wave --time 0.8 --out shots/wave.png
+npm run --silent agent -- export glb --script model.ts --clip Wave --out model.glb
+npm run --silent agent -- inspect --script model.ts --name Arm --json
+```
+
+When a studio tab is open in a browser, the CLI drives that live instance. Otherwise it starts the dev server on demand and uses a temporary headless Chromium window. See [AGENT_GUIDE.md](AGENT_GUIDE.md) for the full CLI, HTTP endpoints, builder API signatures, and a minimal rigged example.
+
+## Architecture
+
+| Path | Role |
+| --- | --- |
+| `src/engine/` | DOM-free core: `Studio` lifecycle and scene description, geometry, materials, CSG, rigging/skinning, animation tracks, script transpilation, GLB/OBJ/TS exporters, and standalone model codegen. |
+| `src/ui/` | `StudioApp` shell and panels: CodeMirror editor, Three.js viewport (rendering, picking, gizmo, helpers, clean captures), hierarchy, inspector, timeline, and topbar. |
+| `src/bridge/` | Browser-side `AgentClient` and shared bridge protocol types. |
+| `scripts/` | Vite dev-server agent bridge middleware (`vite-agent-bridge.ts`) and the CLI (`agent.ts`). |
+| `src/examples/rigged_robot.ts` | The built-in Spark robot builder script. |
+
+Builder scripts export an async function receiving `{ studio, THREE, geo, mat, csg, rig, anim }`. `Studio` owns an exportable `root` group and animation `clips`; UI panels and the agent bridge attach to its change events, so script runs, reset, and rollback all update one canvas. The viewport keeps preview lights, grid, helpers, and capture logic outside the asset root so exported and captured output contains only the authored scene.
+
+## Development and security notes
+
+- The dev server and `/__agent/*` bridge bind to loopback (`127.0.0.1`) by default and have no authentication or CORS headers. The bridge can execute arbitrary builder scripts, and the CLI reads scripts and writes screenshots/exports at paths you provide, so do not expose the dev server to untrusted networks or the public internet. The bridge is only mounted by `vite dev`; production builds contain no agent endpoints.
+- Local scratch output (`.artifacts/`, `shots/`, `.agent/`, environment files, caches) is covered by `.gitignore`.
+- Dependencies are limited to permissive licenses (MIT, Apache-2.0, ISC, BSD-3-Clause); no GPL/MPL packages are used.
 
 ## License
 
