@@ -16,3 +16,12 @@ window.interdimensionalStudio = app;
 void app.init().catch((error: unknown) => {
   console.error('Failed to initialize the studio:', error);
 });
+
+// The local agent bridge only exists during `vite dev`; connect the page to it
+// so interactive browsers and CLI/agent clients share one live studio instance.
+if (import.meta.env.DEV) {
+  const { AgentClient } = await import('./bridge/agentClient');
+  const client = new AgentClient(app);
+  client.start();
+  import.meta.hot?.dispose(() => client.stop());
+}

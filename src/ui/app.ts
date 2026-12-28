@@ -97,6 +97,7 @@ export class StudioApp {
   private readonly initialCode: string;
   private readonly initialSource: string;
   private sourceName: string;
+  private currentView: CameraView = 'perspective';
   private lastGood: { code: string; source: string } | null = null;
   private selected: THREE.Object3D | null = null;
   private running = false;
@@ -338,6 +339,16 @@ export class StudioApp {
     return result;
   }
 
+  /** Current camera preset, tracked from the topbar and agent commands. */
+  getView(): CameraView {
+    return this.currentView;
+  }
+
+  /** Currently selected scene object, if any. */
+  getSelected(): THREE.Object3D | null {
+    return this.selected;
+  }
+
   /** Unbinds listeners and releases the WebGL context. */
   dispose(): void {
     if (this.disposed) return;
@@ -447,6 +458,7 @@ export class StudioApp {
   }
 
   private setView(view: CameraView, announce = true): void {
+    this.currentView = view;
     this.viewChipLabel.textContent = VIEW_LABELS[view];
     this.viewport.setView(view);
     this.topbar.setView(view);

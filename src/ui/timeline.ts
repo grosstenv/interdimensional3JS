@@ -168,6 +168,22 @@ export class TimelinePanel {
     this.updateTransport();
   }
 
+  /** Pauses playback without changing the current time. */
+  pause(): void {
+    if (!this.playing) return;
+    this.playing = false;
+    this.resumeAfterScrub = false;
+    this.updateTransport();
+  }
+
+  /** Moves the active clip to an exact time in seconds (paused or playing). */
+  seek(seconds: number): void {
+    if (!this.mixer || !this.activeAction || !this.activeClip) return;
+    const time = THREE.MathUtils.clamp(Number.isFinite(seconds) ? seconds : 0, 0, this.activeClip.duration);
+    this.mixer.setTime(time);
+    this.syncTimeUI();
+  }
+
   rewind(): void {
     if (!this.mixer || !this.activeAction) return;
     this.resumeAfterScrub = false;
@@ -182,6 +198,27 @@ export class TimelinePanel {
     if (index < 0) return false;
     this.activateClip(index, true);
     return true;
+  }
+
+  /** Current transport state, useful for inspection, tests, and the agent bridge. */
+  getState(): {
+    clip: string | null;
+    time: number;
+    duration: number;
+    playing: boolean;
+    loop: boolean;
+    speed: number;
+  } {
+    const duration = this.activeClip?.duration ?? 0;
+    const time = THREE.MathUtils.clamp(this.activeAction?.time ?? 0, 0, duration);
+    return {
+      clip: this.activeClip?.name ?? null,
+      time,
+      duration,
+      playing: this.playing,
+      loop: this.loop,
+      speed: this.speed,
+    };
   }
 
   private get activeClip(): THREE.AnimationClip | null {

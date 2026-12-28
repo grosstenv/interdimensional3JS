@@ -202,9 +202,17 @@ export class Viewport {
     this.applyWireframe();
   }
 
+  getWireframe(): boolean {
+    return this.wireframe;
+  }
+
   setShowSkeleton(enabled: boolean): void {
     this.showSkeleton = enabled;
     for (const helper of this.skeletonHelpers) helper.visible = enabled;
+  }
+
+  isSkeletonVisible(): boolean {
+    return this.showSkeleton;
   }
 
   /** Snaps to a named view and frames the asset. */
