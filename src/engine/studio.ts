@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import * as anim from './animation';
 import { csg } from './csg';
 import * as geo from './geometry';
 import * as mat from './materials';
+import * as rig from './rig';
 import { prepareScript } from './script';
 
 export interface StudioContext {
@@ -10,6 +12,8 @@ export interface StudioContext {
   geo: typeof geo;
   mat: typeof mat;
   csg: typeof csg;
+  rig: typeof rig;
+  anim: typeof anim;
 }
 
 export interface SceneNodeInfo {
@@ -76,7 +80,7 @@ export class Studio {
   }
 
   get context(): StudioContext {
-    return { studio: this, THREE, geo, mat, csg };
+    return { studio: this, THREE, geo, mat, csg, rig, anim };
   }
 
   add<T extends THREE.Object3D>(object: T, parent: THREE.Object3D = this.root): T {
