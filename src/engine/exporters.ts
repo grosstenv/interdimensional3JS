@@ -1,0 +1,116 @@
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+import { generateModelCode } from './codegen';
+
+export type ExportFormat = 'glb' | 'obj' | 'ts';
+export type ExportEncoding = 'base64' | 'utf8';
+
+export interface SceneExportOptions {
+  /** Include only this named clip. Omit to export every clip. */
+  clip?: string;
+  /** Defaults to `model.<ext>`. */
+  filename?: string;
+}
+
+export interface SceneExport {
+  format: ExportFormat;
+  encoding: ExportEncoding;
+  data: string;
+  bytes: number;
+  filename: string;
+  clipNames: string[];
+}
+
+export const EXPORT_EXTENSIONS: Record<ExportFormat, string> = { glb: 'glb', obj: 'obj', ts: 'ts' };
+
+export function isExportFormat(value: string): value is ExportFormat {
+  return value === 'glb' || value === 'obj' || value === 'ts';
+}
+
+/** Picks the requested clip or every clip, with actionable errors for unknown names. */
+export function selectClips(clips: THREE.AnimationClip[], clipName?: string): THREE.AnimationClip[] {
+  if (!clipName) return clips;
+  const selected = clips.find((clip) => clip.name === clipName);
+  if (!selected) {
+    const available = clips.map((clip) => clip.name).join(', ') || '(none)';
+    throw new Error(`Unknown clip "${clipName}". Available clips: ${available}.`);
+  }
+  return [selected];
+}
+
+export function encodeBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/** Binary glTF containing the visible asset hierarchy, skin, and selected clips. */
+export async function buildGLB(root: THREE.Object3D, clips: THREE.AnimationClip[]): Promise<ArrayBuffer> {
+  const exporter = new GLTFExporter();
+  const result = await exporter.parseAsync(root, {
+    binary: true,
+    animations: clips,
+    onlyVisible: true,
+    trs: true,
+  });
+  if (!(result instanceof ArrayBuffer)) throw new Error('GLTFExporter did not return binary glTF data.');
+  return result;
+}
+
+/** Wavefront OBJ text at the current (static) pose. OBJ carries no skeleton or animation. */
+export function buildOBJ(root: THREE.Object3D): string {
+  return new OBJExporter().parse(root);
+}
+
+/**
+ * Exports the asset root in one of the supported formats. Binary GLB is
+ * base64-encoded for JSON transport; OBJ and standalone TypeScript are UTF-8.
+ */
+export async function exportScene(
+  root: THREE.Object3D,
+  clips: THREE.AnimationClip[],
+  format: ExportFormat,
+  options: SceneExportOptions = {},
+): Promise<SceneExport> {
+  const filename = options.filename ?? `model.${EXPORT_EXTENSIONS[format]}`;
+  const selected = selectClips(clips, options.clip);
+
+  if (format === 'glb') {
+    const binary = await buildGLB(root, selected);
+    return {
+      format,
+      encoding: 'base64',
+      data: encodeBase64(binary),
+      bytes: binary.byteLength,
+      filename,
+      clipNames: selected.map((clip) => clip.name),
+    };
+  }
+
+  if (format === 'obj') {
+    const text = buildOBJ(root);
+    return {
+      format,
+      encoding: 'utf8',
+      data: text,
+      bytes: new TextEncoder().encode(text).byteLength,
+      filename,
+      clipNames: [],
+    };
+  }
+
+  const code = generateModelCode(root, selected);
+  return {
+    format: 'ts',
+    encoding: 'utf8',
+    data: code,
+    bytes: new TextEncoder().encode(code).byteLength,
+    filename,
+    clipNames: selected.map((clip) => clip.name),
+  };
+}

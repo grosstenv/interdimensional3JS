@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   mergeGeometries,
+  mergeVertices,
   toCreasedNormals,
 } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -179,7 +180,8 @@ export function merge(
   if (!merged) {
     throw new Error('geo.merge failed: all geometries must share the same attributes (position, normal, uv).');
   }
-  return merged;
+  // Re-index shared vertices (matching position, normal, and uv) to keep buffers compact.
+  return mergeVertices(merged, 1e-4);
 }
 
 /** Recomputes creased normals. `creaseDeg` is the smoothing angle in degrees. */

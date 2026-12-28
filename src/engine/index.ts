@@ -1,5 +1,18 @@
 export * as anim from './animation';
+export { generateModelCode } from './codegen';
 export * as csg from './csg';
+export {
+  buildGLB,
+  buildOBJ,
+  EXPORT_EXTENSIONS,
+  exportScene,
+  isExportFormat,
+  selectClips,
+  type ExportEncoding,
+  type ExportFormat,
+  type SceneExport,
+  type SceneExportOptions,
+} from './exporters';
 export * as geo from './geometry';
 export * as mat from './materials';
 export * as rig from './rig';
