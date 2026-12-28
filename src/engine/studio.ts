@@ -1,0 +1,212 @@
+import * as THREE from 'three';
+import { csg } from './csg';
+import * as geo from './geometry';
+import * as mat from './materials';
+import { prepareScript } from './script';
+
+export interface StudioContext {
+  studio: Studio;
+  THREE: typeof THREE;
+  geo: typeof geo;
+  mat: typeof mat;
+  csg: typeof csg;
+}
+
+export interface SceneNodeInfo {
+  name: string;
+  type: string;
+  children?: SceneNodeInfo[];
+  material?: string | string[];
+  vertices?: number;
+  triangles?: number;
+}
+
+export interface MaterialInfo {
+  name: string;
+  type: string;
+  color?: string;
+  metalness?: number;
+  roughness?: number;
+}
+
+export interface SceneDescription {
+  source: string;
+  revision: number;
+  stats: {
+    objects: number;
+    meshes: number;
+    skinnedMeshes: number;
+    bones: number;
+    lights: number;
+    vertices: number;
+    triangles: number;
+  };
+  objects: SceneNodeInfo[];
+  materials: MaterialInfo[];
+  clips: Array<{ name: string; duration: number; tracks: number }>;
+}
+
+function triangleCount(geometry: THREE.BufferGeometry): number {
+  if (geometry.index) return Math.floor(geometry.index.count / 3);
+  const position = geometry.getAttribute('position');
+  return position ? Math.floor(position.count / 3) : 0;
+}
+
+function nodeType(object: THREE.Object3D): string {
+  if ((object as THREE.SkinnedMesh).isSkinnedMesh) return 'SkinnedMesh';
+  if ((object as THREE.Mesh).isMesh) return 'Mesh';
+  if ((object as THREE.Light).isLight) return 'Light';
+  return object.type;
+}
+
+/**
+ * DOM-free asset workspace. It owns the exportable model root, animation clips,
+ * and builder-script execution. Rendering, helpers, and cameras stay in the UI.
+ */
+export class Studio {
+  readonly root = new THREE.Group();
+  clips: THREE.AnimationClip[] = [];
+  revision = 0;
+  sourceName = 'untitled';
+  onChange?: (studio: Studio) => void;
+  private sequence = 0;
+
+  constructor() {
+    this.root.name = 'Model';
+  }
+
+  get context(): StudioContext {
+    return { studio: this, THREE, geo, mat, csg };
+  }
+
+  add<T extends THREE.Object3D>(object: T, parent: THREE.Object3D = this.root): T {
+    if (!object.name) object.name = `${object.type}_${++this.sequence}`;
+    parent.add(object);
+    return object;
+  }
+
+  /** Creates a shadow-casting mesh and adds it to the asset root. */
+  mesh(
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material | THREE.Material[],
+    name?: string,
+  ): THREE.Mesh {
+    const object = new THREE.Mesh(geometry, material);
+    object.castShadow = true;
+    object.receiveShadow = true;
+    if (name) object.name = name;
+    return this.add(object);
+  }
+
+  group(name?: string): THREE.Group {
+    const object = new THREE.Group();
+    if (name) object.name = name;
+    return this.add(object);
+  }
+
+  /** Removes and disposes all generated content. */
+  clear(): void {
+    this.resetContent();
+    this.sourceName = 'untitled';
+    this.revision++;
+    this.emitChange();
+  }
+
+  async runScript(code: string, sourceName = 'builder.ts'): Promise<void> {
+    const prepared = prepareScript(code, sourceName);
+    this.resetContent();
+    try {
+      await prepared.run(this.context);
+    } catch (error) {
+      this.resetContent();
+      this.revision++;
+      this.emitChange();
+      throw error;
+    }
+    this.sourceName = sourceName;
+    this.revision++;
+    this.emitChange();
+  }
+
+  describe(): SceneDescription {
+    const stats: SceneDescription['stats'] = {
+      objects: 0,
+      meshes: 0,
+      skinnedMeshes: 0,
+      bones: 0,
+      lights: 0,
+      vertices: 0,
+      triangles: 0,
+    };
+    const materials = new Map<string, MaterialInfo>();
+
+    const visit = (object: THREE.Object3D): SceneNodeInfo => {
+      stats.objects++;
+      const mesh = object as THREE.Mesh;
+      const node: SceneNodeInfo = { name: object.name, type: nodeType(object) };
+
+      if (mesh.isMesh) {
+        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) stats.skinnedMeshes++;
+        else stats.meshes++;
+        stats.vertices += mesh.geometry.getAttribute('position')?.count ?? 0;
+        stats.triangles += triangleCount(mesh.geometry);
+        node.vertices = mesh.geometry.getAttribute('position')?.count ?? 0;
+        node.triangles = triangleCount(mesh.geometry);
+        const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        node.material = list.map((item) => item.name || item.type);
+        for (const item of list) {
+          if (materials.has(item.uuid)) continue;
+          const standard = item as THREE.MeshStandardMaterial;
+          materials.set(item.uuid, {
+            name: item.name || item.type,
+            type: item.type,
+            ...(standard.color ? { color: `#${standard.color.getHexString()}` } : {}),
+            ...(standard.metalness !== undefined ? { metalness: standard.metalness } : {}),
+            ...(standard.roughness !== undefined ? { roughness: standard.roughness } : {}),
+          });
+        }
+      } else if ((object as THREE.Bone).isBone) {
+        stats.bones++;
+      } else if ((object as THREE.Light).isLight) {
+        stats.lights++;
+      }
+
+      if (object.children.length > 0) node.children = object.children.map(visit);
+      return node;
+    };
+
+    return {
+      source: this.sourceName,
+      revision: this.revision,
+      stats,
+      objects: this.root.children.map(visit),
+      materials: [...materials.values()],
+      clips: this.clips.map((clip) => ({
+        name: clip.name,
+        duration: Number(clip.duration.toFixed(3)),
+        tracks: clip.tracks.length,
+      })),
+    };
+  }
+
+  private resetContent(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    this.root.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.geometry) geometries.add(mesh.geometry);
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const item of list) if (item) materials.add(item);
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    this.root.clear();
+    this.clips = [];
+    this.sequence = 0;
+  }
+
+  private emitChange(): void {
+    this.onChange?.(this);
+  }
+}
