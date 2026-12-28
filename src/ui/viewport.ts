@@ -1,0 +1,434 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+export type CameraView = 'perspective' | 'front' | 'side' | 'top';
+export type TransformMode = 'translate' | 'rotate' | 'scale';
+
+const VIEW_DIRECTIONS: Record<CameraView, THREE.Vector3> = {
+  perspective: new THREE.Vector3(0.85, 0.55, 1.3).normalize(),
+  front: new THREE.Vector3(0, 0, 1),
+  side: new THREE.Vector3(1, 0, 0),
+  top: new THREE.Vector3(0, 1, 0),
+};
+
+const BACKGROUND = 0x14171d;
+const ACCENT = 0x5aa9ff;
+
+/** Blender-style WebGL viewport: preview lighting, orbit camera, pick, gizmos, helpers, captures. */
+export class Viewport {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(38, 1, 0.05, 500);
+  readonly renderer: THREE.WebGLRenderer;
+  readonly orbit: OrbitControls;
+  readonly transform: TransformControls;
+  onPick?: (object: THREE.Object3D | null) => void;
+  onTransform?: (object: THREE.Object3D) => void;
+  onFrame?: (delta: number) => void;
+
+  private readonly container: HTMLElement;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly gizmo: THREE.Object3D;
+  private readonly helpers = new THREE.Group();
+  private readonly grid: THREE.GridHelper;
+  private readonly ground: THREE.Mesh;
+  private readonly keyLight: THREE.DirectionalLight;
+  private readonly fillLight: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
+  private readonly selectionBox: THREE.BoxHelper;
+  private readonly resizeObserver: ResizeObserver;
+  private readonly clock = new THREE.Clock();
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly environment: THREE.Texture;
+  private assetRoot: THREE.Object3D | null = null;
+  private skeletonHelpers: THREE.SkeletonHelper[] = [];
+  private selected: THREE.Object3D | null = null;
+  private wireframe = false;
+  private showSkeleton = true;
+  private pointerDown: { x: number; y: number; button: number } | null = null;
+  private disposed = false;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    this.scene.background = new THREE.Color(BACKGROUND);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.canvas = this.renderer.domElement;
+    this.canvas.classList.add('viewport-canvas');
+    container.appendChild(this.canvas);
+
+    // Image-based lighting for believable PBR reflections.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    this.scene.environment = this.environment;
+    this.scene.environmentIntensity = 0.72;
+
+    // Preview-only studio rig (never part of the exportable asset root).
+    const hemi = new THREE.HemisphereLight(0xd7e6ff, 0x1a1d24, 0.45);
+    this.scene.add(hemi);
+    this.keyLight = new THREE.DirectionalLight(0xfff3e2, 2.6);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.normalBias = 0.035;
+    this.scene.add(this.keyLight, this.keyLight.target);
+    this.fillLight = new THREE.DirectionalLight(0x9cc4ff, 0.9);
+    this.rimLight = new THREE.DirectionalLight(0xffd6b0, 1.35);
+    this.scene.add(this.fillLight, this.rimLight);
+
+    this.helpers.name = 'ViewportHelpers';
+    this.scene.add(this.helpers);
+
+    this.grid = new THREE.GridHelper(24, 24, 0x3d4758, 0x232a35);
+    const gridMaterial = this.grid.material as THREE.Material;
+    gridMaterial.transparent = true;
+    gridMaterial.opacity = 0.6;
+    gridMaterial.depthWrite = false;
+    this.grid.position.y = 0.001;
+    this.scene.add(this.grid);
+
+    this.ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.32 }),
+    );
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.position.y = -0.002;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
+
+    this.selectionBox = new THREE.BoxHelper(new THREE.Object3D(), ACCENT);
+    this.selectionBox.material.depthTest = false;
+    this.selectionBox.material.transparent = true;
+    this.selectionBox.material.opacity = 0.85;
+    this.selectionBox.renderOrder = 20;
+    this.selectionBox.visible = false;
+    this.helpers.add(this.selectionBox);
+
+    this.camera.position.set(5.2, 3.4, 7.2);
+    this.orbit = new OrbitControls(this.camera, this.canvas);
+    this.orbit.enableDamping = true;
+    this.orbit.dampingFactor = 0.09;
+    this.orbit.screenSpacePanning = true;
+    this.orbit.minDistance = 0.25;
+    this.orbit.maxDistance = 80;
+    this.orbit.target.set(0, 1.4, 0);
+    this.orbit.update();
+
+    this.transform = new TransformControls(this.camera, this.canvas);
+    this.transform.setSize(0.82);
+    this.gizmo = this.transform.getHelper();
+    this.gizmo.visible = false;
+    this.scene.add(this.gizmo);
+    this.transform.addEventListener('dragging-changed', (event) => {
+      this.orbit.enabled = !(event as unknown as { value: boolean }).value;
+    });
+    this.transform.addEventListener('objectChange', () => {
+      if (!this.selected) return;
+      if (this.selectionBox.visible) this.selectionBox.update();
+      this.onTransform?.(this.selected);
+    });
+
+    this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('pointerup', this.handlePointerUp);
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.resize();
+    this.frameAll();
+    this.renderer.setAnimationLoop(this.tick);
+  }
+
+  setAsset(root: THREE.Object3D, frame = true): void {
+    this.assetRoot = root;
+    if (this.selected && !this.isDescendant(this.selected)) this.setSelected(null);
+    this.rebuildHelpers();
+    this.applyWireframe();
+    if (frame) this.frameAll();
+  }
+
+  refresh(): void {
+    this.rebuildHelpers();
+    this.applyWireframe();
+    if (this.selected) this.setSelected(this.selected);
+  }
+
+  setSelected(object: THREE.Object3D | null): void {
+    this.selected = object;
+    this.transform.detach();
+    this.selectionBox.visible = false;
+    if (!object || !this.assetRoot || !this.isDescendant(object)) return;
+
+    const skinned = Boolean((object as THREE.SkinnedMesh).isSkinnedMesh);
+    const bone = Boolean((object as THREE.Bone).isBone);
+    if (!skinned) {
+      this.transform.attach(object);
+      this.transform.setSpace(this.transform.mode === 'rotate' ? 'local' : 'world');
+    }
+    if (!skinned && !bone) {
+      const bounds = new THREE.Box3().setFromObject(object);
+      if (!bounds.isEmpty()) {
+        this.selectionBox.setFromObject(object);
+        this.selectionBox.visible = true;
+      }
+    }
+  }
+
+  setMode(mode: TransformMode): void {
+    this.transform.setMode(mode);
+    this.transform.setSpace(mode === 'rotate' ? 'local' : 'world');
+  }
+
+  getMode(): TransformMode {
+    return this.transform.mode as TransformMode;
+  }
+
+  setWireframe(enabled: boolean): void {
+    this.wireframe = enabled;
+    this.applyWireframe();
+  }
+
+  setShowSkeleton(enabled: boolean): void {
+    this.showSkeleton = enabled;
+    for (const helper of this.skeletonHelpers) helper.visible = enabled;
+  }
+
+  /** Snaps to a named view and frames the asset. */
+  setView(view: CameraView): void {
+    this.camera.up.set(0, view === 'top' ? 0 : 1, view === 'top' ? -1 : 0);
+    this.frameAll(VIEW_DIRECTIONS[view]);
+  }
+
+  /** Frames the whole asset (or a specific object) from the current view direction. */
+  frameAll(direction?: THREE.Vector3): void {
+    const bounds = this.assetRoot ? new THREE.Box3().setFromObject(this.assetRoot) : new THREE.Box3();
+    if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-1.2, 0, -0.8), new THREE.Vector3(1.2, 2.6, 0.8));
+    this.updatePreviewLights(bounds);
+
+    const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+    const radius = Math.max(sphere.radius, 0.5);
+    const dir = (direction ?? this.camera.position.clone().sub(this.orbit.target)).clone();
+    if (dir.lengthSq() < 1e-6) dir.copy(VIEW_DIRECTIONS.perspective);
+    dir.normalize();
+
+    const vFov = THREE.MathUtils.degToRad(this.camera.fov);
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
+    const distance = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.12;
+    this.orbit.target.copy(sphere.center);
+    this.camera.position.copy(sphere.center).addScaledVector(dir, distance);
+    this.camera.near = Math.max(0.02, distance / 100);
+    this.camera.far = distance * 25 + 50;
+    this.camera.updateProjectionMatrix();
+    this.orbit.minDistance = Math.max(0.1, radius * 0.25);
+    this.orbit.maxDistance = Math.max(12, radius * 12);
+    this.orbit.update();
+  }
+
+  /**
+   * Renders named views off-screen-sized (same WebGL context). Helpers are hidden
+   * when `clean` so vision agents see only the asset on the studio backdrop.
+   * Restores the interactive camera, helpers, and canvas size before returning.
+   */
+  capture(
+    views: CameraView[],
+    width: number,
+    height: number,
+    clean = true,
+  ): Record<string, string> {
+    const w = Math.max(64, Math.min(4096, Math.round(width)));
+    const h = Math.max(64, Math.min(4096, Math.round(height)));
+    const saved = {
+      position: this.camera.position.clone(),
+      quaternion: this.camera.quaternion.clone(),
+      up: this.camera.up.clone(),
+      target: this.orbit.target.clone(),
+      skeleton: this.showSkeleton,
+      grid: this.grid.visible,
+      ground: this.ground.visible,
+      helpers: this.helpers.visible,
+      gizmo: this.gizmo.visible,
+    };
+
+    if (clean) {
+      this.grid.visible = false;
+      this.ground.visible = false;
+      this.helpers.visible = false;
+      this.gizmo.visible = false;
+    }
+
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+
+    const images: Record<string, string> = {};
+    for (const view of views) {
+      this.camera.up.set(0, view === 'top' ? 0 : 1, view === 'top' ? -1 : 0);
+      this.frameAll(VIEW_DIRECTIONS[view]);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.render(this.scene, this.camera);
+      images[view] = this.canvas.toDataURL('image/png');
+    }
+
+    this.camera.position.copy(saved.position);
+    this.camera.quaternion.copy(saved.quaternion);
+    this.camera.up.copy(saved.up);
+    this.orbit.target.copy(saved.target);
+    this.camera.near = Math.max(0.02, saved.position.distanceTo(saved.target) / 100);
+    this.camera.far = saved.position.distanceTo(saved.target) * 25 + 50;
+    this.grid.visible = saved.grid;
+    this.ground.visible = saved.ground;
+    this.helpers.visible = saved.helpers;
+    this.gizmo.visible = saved.gizmo;
+    this.showSkeleton = saved.skeleton;
+    for (const helper of this.skeletonHelpers) helper.visible = saved.skeleton;
+    this.resize();
+    this.orbit.update();
+    this.renderer.render(this.scene, this.camera);
+    return images;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.resizeObserver.disconnect();
+    this.renderer.setAnimationLoop(null);
+    this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.removeEventListener('pointerup', this.handlePointerUp);
+    this.clearSkeletonHelpers();
+    this.orbit.dispose();
+    this.transform.dispose();
+    this.environment.dispose();
+    this.renderer.dispose();
+    this.canvas.remove();
+  }
+
+  private isDescendant(object: THREE.Object3D): boolean {
+    let current: THREE.Object3D | null = object;
+    while (current) {
+      if (current === this.assetRoot) return true;
+      current = current.parent;
+    }
+    return false;
+  }
+
+  private clearSkeletonHelpers(): void {
+    for (const helper of this.skeletonHelpers) {
+      this.helpers.remove(helper);
+      helper.geometry.dispose();
+      (helper.material as THREE.Material).dispose();
+    }
+    this.skeletonHelpers = [];
+  }
+
+  private rebuildHelpers(): void {
+    this.clearSkeletonHelpers();
+    if (!this.assetRoot) return;
+    const rootBones: THREE.Bone[] = [];
+    this.assetRoot.traverse((object) => {
+      const bone = object as THREE.Bone;
+      if (bone.isBone && !(bone.parent as THREE.Bone | null)?.isBone) rootBones.push(bone);
+    });
+    for (const bone of rootBones) {
+      const helper = new THREE.SkeletonHelper(bone);
+      helper.setColors(new THREE.Color(0xffb45e), new THREE.Color(0x5aa9ff));
+      helper.renderOrder = 15;
+      helper.visible = this.showSkeleton;
+      this.skeletonHelpers.push(helper);
+      this.helpers.add(helper);
+    }
+  }
+
+  private applyWireframe(): void {
+    this.assetRoot?.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        if (material && 'wireframe' in material) {
+          (material as THREE.MeshStandardMaterial).wireframe = this.wireframe;
+        }
+      }
+    });
+  }
+
+  private updatePreviewLights(bounds: THREE.Box3): void {
+    const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+    const center = sphere.center;
+    const r = Math.max(sphere.radius, 1);
+    this.keyLight.position.set(center.x + r * 2.8, center.y + r * 4.6, center.z + r * 3.8);
+    this.keyLight.target.position.copy(center);
+    this.keyLight.target.updateMatrixWorld();
+    const shadow = this.keyLight.shadow.camera;
+    shadow.left = -r * 1.8;
+    shadow.right = r * 1.8;
+    shadow.top = r * 1.9;
+    shadow.bottom = -r * 1.9;
+    shadow.near = Math.max(0.1, r * 0.5);
+    shadow.far = r * 12;
+    shadow.updateProjectionMatrix();
+    this.fillLight.position.set(center.x - r * 4, center.y + r * 2, center.z + r * 2.5);
+    this.rimLight.position.set(center.x - r * 2.5, center.y + r * 3.5, center.z - r * 5);
+  }
+
+  private resize(): void {
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private tick = (): void => {
+    if (this.disposed) return;
+    const delta = Math.min(this.clock.getDelta(), 0.1);
+    this.onFrame?.(delta);
+    this.orbit.update();
+    if (this.selected && this.selectionBox.visible) this.selectionBox.update();
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private handlePointerDown = (event: PointerEvent): void => {
+    this.pointerDown = { x: event.clientX, y: event.clientY, button: event.button };
+  };
+
+  private handlePointerUp = (event: PointerEvent): void => {
+    const down = this.pointerDown;
+    this.pointerDown = null;
+    if (!down || down.button !== 0 || event.button !== 0 || this.transform.dragging) return;
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) return;
+    if (!this.assetRoot) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObject(this.assetRoot, true);
+    const hit = hits.find((item) => {
+      const mesh = item.object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.visible) return false;
+      let current: THREE.Object3D | null = mesh;
+      while (current && current !== this.assetRoot) {
+        if (!current.visible) return false;
+        current = current.parent;
+      }
+      return true;
+    });
+    this.onPick?.(hit ? hit.object : null);
+  };
+}
