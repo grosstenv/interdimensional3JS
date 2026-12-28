@@ -38,7 +38,7 @@ export class Viewport {
   private readonly rimLight: THREE.DirectionalLight;
   private readonly selectionBox: THREE.BoxHelper;
   private readonly resizeObserver: ResizeObserver;
-  private readonly clock = new THREE.Clock();
+  private lastFrameTime = performance.now();
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly environment: THREE.Texture;
@@ -62,7 +62,7 @@ export class Viewport {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.canvas = this.renderer.domElement;
@@ -82,6 +82,7 @@ export class Viewport {
     this.keyLight = new THREE.DirectionalLight(0xfff3e2, 2.6);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.radius = 3;
     this.keyLight.shadow.bias = -0.0004;
     this.keyLight.shadow.normalBias = 0.035;
     this.scene.add(this.keyLight, this.keyLight.target);
@@ -151,7 +152,9 @@ export class Viewport {
   }
 
   setAsset(root: THREE.Object3D, frame = true): void {
+    if (this.assetRoot && this.assetRoot !== root) this.scene.remove(this.assetRoot);
     this.assetRoot = root;
+    if (root.parent !== this.scene) this.scene.add(root);
     if (this.selected && !this.isDescendant(this.selected)) this.setSelected(null);
     this.rebuildHelpers();
     this.applyWireframe();
@@ -210,12 +213,25 @@ export class Viewport {
     this.frameAll(VIEW_DIRECTIONS[view]);
   }
 
-  /** Frames the whole asset (or a specific object) from the current view direction. */
+  /** Frames the whole asset from the current view direction (or an explicit one). */
   frameAll(direction?: THREE.Vector3): void {
     const bounds = this.assetRoot ? new THREE.Box3().setFromObject(this.assetRoot) : new THREE.Box3();
     if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-1.2, 0, -0.8), new THREE.Vector3(1.2, 2.6, 0.8));
     this.updatePreviewLights(bounds);
+    this.fitBounds(bounds, direction);
+  }
 
+  /** Frames one object or group without changing the studio lights. */
+  frameObject(object: THREE.Object3D): void {
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (bounds.isEmpty()) {
+      this.frameAll();
+      return;
+    }
+    this.fitBounds(bounds);
+  }
+
+  private fitBounds(bounds: THREE.Box3, direction?: THREE.Vector3): void {
     const sphere = bounds.getBoundingSphere(new THREE.Sphere());
     const radius = Math.max(sphere.radius, 0.5);
     const dir = (direction ?? this.camera.position.clone().sub(this.orbit.target)).clone();
@@ -308,6 +324,8 @@ export class Viewport {
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.canvas.removeEventListener('pointerup', this.handlePointerUp);
     this.clearSkeletonHelpers();
+    if (this.assetRoot) this.scene.remove(this.assetRoot);
+    this.assetRoot = null;
     this.orbit.dispose();
     this.transform.dispose();
     this.environment.dispose();
@@ -394,7 +412,9 @@ export class Viewport {
 
   private tick = (): void => {
     if (this.disposed) return;
-    const delta = Math.min(this.clock.getDelta(), 0.1);
+    const now = performance.now();
+    const delta = Math.min(Math.max((now - this.lastFrameTime) / 1000, 0), 0.1);
+    this.lastFrameTime = now;
     this.onFrame?.(delta);
     this.orbit.update();
     if (this.selected && this.selectionBox.visible) this.selectionBox.update();

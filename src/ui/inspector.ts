@@ -68,8 +68,10 @@ export class InspectorPanel {
     }
 
     this.buildSummary(object);
-    this.buildTransform(object);
     const mesh = object as THREE.Mesh;
+    // Skinned mesh transforms are view-only (geometry is baked in model space
+    // and posed through bones), so surface material controls first instead.
+    if (!(object as THREE.SkinnedMesh).isSkinnedMesh) this.buildTransform(object);
     if (mesh.isMesh && mesh.material) this.buildMaterial(mesh);
     if ((object as THREE.Light).isLight) this.buildLight(object as THREE.Light);
   }
@@ -133,9 +135,7 @@ export class InspectorPanel {
   }
 
   private buildTransform(object: THREE.Object3D): void {
-    const skinned = Boolean((object as THREE.SkinnedMesh).isSkinnedMesh);
-    const section = this.addSection('Transform', skinned ? 'read-only' : (object as THREE.Bone).isBone ? 'local' : 'world');
-    if (skinned) section.classList.add('is-disabled');
+    const section = this.addSection('Transform', (object as THREE.Bone).isBone ? 'local' : 'world');
 
     const inputs: Record<'position' | 'rotation' | 'scale', HTMLInputElement[]> = {
       position: [],
@@ -154,7 +154,6 @@ export class InspectorPanel {
         const input = h('input', 'num-input');
         input.type = 'number';
         input.step = String(step);
-        input.disabled = skinned;
         input.setAttribute('aria-label', `${label} ${axis.toUpperCase()}`);
         input.addEventListener('input', () => {
           const values = inputs[kind].map((item) => Number(item.value));
@@ -194,7 +193,7 @@ export class InspectorPanel {
       });
     };
     sync();
-    if (!skinned) this.syncTransform = sync;
+    this.syncTransform = sync;
   }
 
   private colorRow(label: string, color: THREE.Color, onChange: () => void): HTMLElement {
@@ -235,10 +234,16 @@ export class InspectorPanel {
     input.value = String(value);
     input.setAttribute('aria-label', label);
     const output = h('output', 'range-value', Number(value.toFixed(2)).toString());
+    const syncProgress = (current: number): void => {
+      const ratio = max > min ? (current - min) / (max - min) : 0;
+      input.style.setProperty('--progress', `${THREE.MathUtils.clamp(ratio * 100, 0, 100)}%`);
+    };
+    syncProgress(value);
     input.addEventListener('input', () => {
       const next = Number(input.value);
       onInput(next);
       output.textContent = Number(next.toFixed(2)).toString();
+      syncProgress(next);
     });
     control.append(input, output);
     row.append(control);

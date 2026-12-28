@@ -1,0 +1,565 @@
+import * as THREE from 'three';
+import robotSource from '../examples/rigged_robot.ts?raw';
+import { EXPORT_EXTENSIONS, Studio, exportScene, type ExportFormat, type SceneExport } from '../engine';
+import { ScriptEditor } from './editor';
+import { HierarchyPanel } from './hierarchy';
+import { InspectorPanel } from './inspector';
+import { TimelinePanel } from './timeline';
+import { Topbar } from './topbar';
+import { Viewport, type CameraView, type TransformMode } from './viewport';
+
+const DEMO_SOURCE_NAME = 'rigged_robot.ts';
+
+const VIEW_LABELS: Record<CameraView, string> = {
+  perspective: 'Perspective',
+  front: 'Front',
+  side: 'Side',
+  top: 'Top',
+};
+
+const MODE_LABELS: Record<TransformMode, string> = {
+  translate: 'Move',
+  rotate: 'Rotate',
+  scale: 'Scale',
+};
+
+const MIME_TYPES: Record<ExportFormat, string> = {
+  glb: 'model/gltf-binary',
+  obj: 'text/plain',
+  ts: 'text/typescript',
+};
+
+export interface RunResult {
+  ok: boolean;
+  durationMs: number;
+  error?: string;
+  outcome: 'built' | 'rolled-back' | 'scene-kept' | 'cleared';
+}
+
+export interface ExportRequestOptions {
+  /** Name used for the download / metadata filename. */
+  filename?: string;
+  /** Export only this named clip (GLB and standalone TS). */
+  clip?: string;
+  /** Trigger a browser download immediately after encoding. */
+  download?: boolean;
+}
+
+export interface StudioAppOptions {
+  /** Replace the built-in example script. Defaults to the bundled Spark robot. */
+  initialCode?: string;
+  initialSource?: string;
+}
+
+type StatusTone = 'ready' | 'busy' | 'info' | 'error';
+
+function errorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message || String(error) : String(error);
+  return raw.replace(/\n{3,}/g, '\n\n').trim() || 'Unknown build error.';
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${bytes} B`;
+}
+
+function decodeBase64(data: string): ArrayBuffer {
+  const binary = atob(data);
+  const buffer = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return buffer;
+}
+
+/**
+ * Full studio application: script editor, live 3D viewport, hierarchy,
+ * inspector, animation timeline, exports, shortcuts, and status feedback.
+ * Exposes its panels and methods so the agent bridge can drive the same instance.
+ */
+export class StudioApp {
+  readonly studio = new Studio();
+  readonly viewport: Viewport;
+  readonly editor: ScriptEditor;
+  readonly hierarchy: HierarchyPanel;
+  readonly inspector: InspectorPanel;
+  readonly timeline: TimelinePanel;
+  readonly topbar: Topbar;
+
+  private readonly container: HTMLElement;
+  private readonly statusbar: HTMLElement;
+  private readonly statusText: HTMLElement;
+  private readonly statusSelection: HTMLElement;
+  private readonly viewChipLabel: HTMLElement;
+  private readonly selectionChip: HTMLElement;
+  private readonly emptyOverlay: HTMLElement;
+  private readonly toastStack: HTMLElement;
+  private readonly initialCode: string;
+  private readonly initialSource: string;
+  private sourceName: string;
+  private lastGood: { code: string; source: string } | null = null;
+  private selected: THREE.Object3D | null = null;
+  private running = false;
+  private exportBusy: ExportFormat | null = null;
+  private disposed = false;
+
+  constructor(container: HTMLElement, options: StudioAppOptions = {}) {
+    this.container = container;
+    this.initialCode = options.initialCode ?? robotSource;
+    this.initialSource = options.initialSource ?? DEMO_SOURCE_NAME;
+    this.sourceName = this.initialSource;
+
+    container.innerHTML = `
+      <div class="studio-shell">
+        <div id="topbar-host" class="topbar-host"></div>
+        <main class="workspace">
+          <aside class="left-dock" aria-label="Builder script editor">
+            <div id="editor-host"></div>
+          </aside>
+          <section class="viewport-dock" aria-label="3D viewport">
+            <div id="viewport-host" class="viewport-host"></div>
+            <div class="viewport-hud viewport-hud--top">
+              <span class="view-chip">
+                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8 13.6 5v6L8 14.2 2.4 11V5L8 1.8Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.6 5.1 8 8.1l5.4-3M8 8.1v5.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+                <span class="view-chip-label">Perspective</span>
+              </span>
+              <span class="selection-chip" hidden></span>
+            </div>
+            <div class="viewport-empty" hidden>
+              <div class="viewport-empty-card">
+                <div class="viewport-empty-icon">
+                  <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 2.6 20.4 7.3v9.4L12 21.4 3.6 16.7V7.3L12 2.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m3.9 7.5 8.1 4.7 8.1-4.7M12 12.2v8.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                </div>
+                <strong>Nothing on stage yet</strong>
+                <span>Fix the script error and run it again to build your model.</span>
+              </div>
+            </div>
+            <div class="viewport-hud viewport-hud--bottom">
+              <span class="hint-chip"><kbd>Drag</kbd> orbit <i>·</i> <kbd>Right-drag</kbd> pan <i>·</i> <kbd>Scroll</kbd> zoom <i>·</i> <kbd>Click</kbd> select</span>
+            </div>
+          </section>
+          <aside class="right-dock" aria-label="Scene panels">
+            <div id="hierarchy-host"></div>
+            <div id="inspector-host"></div>
+            <div id="timeline-host"></div>
+          </aside>
+        </main>
+        <footer class="statusbar" data-tone="busy" role="status" aria-live="polite">
+          <div class="status-message"><span class="status-dot"></span><span class="status-text">Initializing studio…</span></div>
+          <div class="status-right">
+            <span class="status-selection"></span>
+            <span class="status-sep" aria-hidden="true"></span>
+            <span class="status-engine">three r${THREE.REVISION}</span>
+          </div>
+        </footer>
+        <div class="toast-stack" aria-live="polite"></div>
+      </div>`;
+
+    this.statusbar = this.require('.statusbar');
+    this.statusText = this.require('.status-text');
+    this.statusSelection = this.require('.status-selection');
+    this.viewChipLabel = this.require('.view-chip-label');
+    this.selectionChip = this.require('.selection-chip');
+    this.emptyOverlay = this.require('.viewport-empty');
+    this.toastStack = this.require('.toast-stack');
+
+    this.editor = new ScriptEditor(this.require('#editor-host'), {
+      onRun: () => {
+        void this.runScript();
+      },
+    });
+    this.editor.setSourceName(this.sourceName);
+
+    this.viewport = new Viewport(this.require('#viewport-host'));
+    this.hierarchy = new HierarchyPanel(this.require('#hierarchy-host'), {
+      onSelect: (object) => this.handleUserSelect(object),
+      onFrame: (object) => this.handleUserSelect(object, true),
+    });
+    this.inspector = new InspectorPanel(this.require('#inspector-host'), {
+      onEdited: (object) => {
+        if (object === this.selected) this.viewport.setSelected(object);
+      },
+    });
+    this.timeline = new TimelinePanel(this.require('#timeline-host'));
+    this.topbar = new Topbar(this.require('#topbar-host'), {
+      onMode: (mode) => this.setMode(mode),
+      onView: (view) => this.setView(view),
+      onWireframe: (enabled) => this.setWireframe(enabled),
+      onSkeleton: (enabled) => this.setSkeleton(enabled),
+      onExport: (format) => {
+        void this.handleExport(format);
+      },
+      onReset: () => {
+        void this.resetDemo();
+      },
+    });
+
+    this.viewport.onPick = (object) => this.handleUserSelect(object);
+    this.viewport.onTransform = (object) => {
+      if (object === this.selected) this.inspector.refreshTransform();
+    };
+    this.viewport.onFrame = (delta) => this.timeline.update(delta);
+    this.studio.onChange = (studio) => this.handleSceneChange(studio);
+
+    window.addEventListener('keydown', this.handleKeyDown);
+  }
+
+  /** Loads the initial script and builds the scene. */
+  async init(): Promise<RunResult> {
+    this.editor.setCode(this.initialCode);
+    this.editor.setSourceName(this.initialSource);
+    this.sourceName = this.initialSource;
+    this.topbar.setSource(this.initialSource);
+    this.topbar.setMode('translate');
+    this.topbar.setView('perspective');
+    this.topbar.setWireframe(false);
+    this.topbar.setSkeleton(true);
+    this.updateEmptyState();
+    return this.runScript();
+  }
+
+  /**
+   * Compiles and runs a builder script. Compile errors leave the scene alone.
+   * Runtime errors clear the generated content and roll back to the last good
+   * build when one exists, while the failing code stays in the editor.
+   */
+  async runScript(
+    code: string = this.editor.getCode(),
+    sourceName: string = this.sourceName,
+  ): Promise<RunResult> {
+    if (this.running) {
+      return { ok: false, durationMs: 0, error: 'A build is already running.', outcome: 'scene-kept' };
+    }
+    if (code !== this.editor.getCode() || sourceName !== this.sourceName) {
+      this.editor.setCode(code);
+      this.sourceName = sourceName;
+      this.editor.setSourceName(sourceName);
+    }
+
+    this.running = true;
+    this.editor.setStatus('running', 'Building…');
+    this.setStatus('Building scene from script…', 'busy');
+    const revisionBefore = this.studio.revision;
+    const started = performance.now();
+
+    try {
+      await this.studio.runScript(code, sourceName);
+      const durationMs = Math.round(performance.now() - started);
+      this.lastGood = { code, source: sourceName };
+      const scene = this.studio.describe();
+      this.editor.setStatus('ok', `Built in ${durationMs} ms`);
+      this.setStatus(
+        `Built ${sourceName} in ${durationMs} ms — ${scene.stats.triangles.toLocaleString('en-US')} triangles, ${scene.stats.bones} bones, ${scene.clips.length} clip${scene.clips.length === 1 ? '' : 's'}.`,
+        'ready',
+      );
+      return { ok: true, durationMs, outcome: 'built' };
+    } catch (error) {
+      const durationMs = Math.round(performance.now() - started);
+      const errorText = errorMessage(error);
+      const sceneChanged = this.studio.revision !== revisionBefore;
+      let outcome: RunResult['outcome'] = sceneChanged ? 'cleared' : 'scene-kept';
+
+      if (sceneChanged && this.lastGood && (this.lastGood.code !== code || this.lastGood.source !== sourceName)) {
+        try {
+          await this.studio.runScript(this.lastGood.code, this.lastGood.source);
+          outcome = 'rolled-back';
+        } catch {
+          this.lastGood = null;
+          outcome = 'cleared';
+        }
+      } else if (sceneChanged && this.lastGood) {
+        // The same source just failed on a re-run; no distinct snapshot to restore.
+        this.lastGood = null;
+      }
+
+      const suffix =
+        outcome === 'rolled-back'
+          ? '\n\nShowing the last good build. Fix the error and run again.'
+          : outcome === 'scene-kept'
+            ? '\n\nThe current scene was left untouched.'
+            : '';
+      const label =
+        outcome === 'rolled-back'
+          ? 'Build failed · rolled back'
+          : outcome === 'scene-kept'
+            ? 'Build failed · scene kept'
+            : 'Build failed';
+      this.editor.setStatus('error', label, `${errorText}${suffix}`);
+      this.setStatus(
+        outcome === 'rolled-back'
+          ? 'Build failed — restored the last good model.'
+          : outcome === 'scene-kept'
+            ? 'Build failed — the current scene was left untouched.'
+            : 'Build failed — the scene was cleared.',
+        'error',
+      );
+      this.updateEmptyState();
+      return { ok: false, durationMs, error: errorText, outcome };
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /** Restores the built-in Spark demo and frames it in perspective view. */
+  async resetDemo(): Promise<RunResult> {
+    if (this.running) {
+      return { ok: false, durationMs: 0, error: 'A build is already running.', outcome: 'scene-kept' };
+    }
+    this.editor.setCode(this.initialCode);
+    this.sourceName = this.initialSource;
+    this.editor.setSourceName(this.initialSource);
+    const result = await this.runScript(this.initialCode, this.initialSource);
+    if (result.ok) {
+      this.topbar.setView('perspective');
+      this.setView('perspective', false);
+      this.showToast('Restored the built-in Spark demo.', 'info');
+    }
+    return result;
+  }
+
+  /**
+   * Exports the current asset. Pure encoding unless `download` is set, so the
+   * CLI / agent bridge can reuse it and write the returned payload itself.
+   */
+  async exportCurrent(format: ExportFormat, options: ExportRequestOptions = {}): Promise<SceneExport> {
+    const scene = this.studio.describe();
+    if (scene.stats.objects === 0) throw new Error('Nothing to export: the scene is empty.');
+    const base =
+      (this.studio.sourceName || 'model')
+        .replace(/\.[^.]+$/, '')
+        .replace(/[^A-Za-z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'model';
+    const filename = options.filename ?? `${base}.${EXPORT_EXTENSIONS[format]}`;
+    const result = await exportScene(this.studio.root, this.studio.clips, format, {
+      clip: options.clip,
+      filename,
+    });
+    if (options.download) this.downloadExport(result);
+    return result;
+  }
+
+  /** Unbinds listeners and releases the WebGL context. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    window.removeEventListener('keydown', this.handleKeyDown);
+    this.studio.onChange = undefined;
+    this.editor.destroy();
+    this.viewport.dispose();
+    this.container.replaceChildren();
+  }
+
+  private require<T extends HTMLElement = HTMLElement>(selector: string): T {
+    const element = this.container.querySelector<T>(selector);
+    if (!element) throw new Error(`Studio shell is missing required element: ${selector}`);
+    return element;
+  }
+
+  private handleSceneChange(studio: Studio): void {
+    this.selectObject(null);
+    this.viewport.setAsset(studio.root, true);
+    this.hierarchy.setRoot(studio.root);
+    this.timeline.attach(studio.root, studio.clips);
+
+    const scene = studio.describe();
+    this.topbar.setSource(studio.sourceName);
+    this.topbar.setStats({
+      objects: scene.stats.objects,
+      triangles: scene.stats.triangles,
+      bones: scene.stats.bones,
+      clips: scene.clips.length,
+    });
+    this.topbar.setCanExport(scene.stats.objects > 0);
+    this.updateEmptyState();
+  }
+
+  private updateEmptyState(): void {
+    const empty = this.studio.describe().stats.objects === 0;
+    this.emptyOverlay.hidden = !empty;
+  }
+
+  private isInAsset(object: THREE.Object3D): boolean {
+    let current: THREE.Object3D | null = object;
+    while (current) {
+      if (current === this.studio.root) return true;
+      current = current.parent;
+    }
+    return false;
+  }
+
+  private selectObject(object: THREE.Object3D | null, options: { frame?: boolean } = {}): void {
+    const target = object && this.isInAsset(object) ? object : null;
+    this.selected = target;
+    this.viewport.setSelected(target);
+    this.hierarchy.setSelected(target);
+    this.inspector.setObject(target);
+    if (target) {
+      const name = target.name || target.type;
+      this.selectionChip.textContent = name;
+      this.selectionChip.title = `Selected: ${name}`;
+      this.selectionChip.hidden = false;
+      this.statusSelection.textContent = `Selected · ${name}`;
+      if (options.frame) this.viewport.frameObject(target);
+    } else {
+      this.selectionChip.hidden = true;
+      this.selectionChip.textContent = '';
+      this.selectionChip.removeAttribute('title');
+      this.statusSelection.textContent = '';
+    }
+  }
+
+  private handleUserSelect(object: THREE.Object3D | null, frame = false): void {
+    this.selectObject(object, { frame });
+    if (!object) {
+      this.setStatus('Selection cleared.', 'info');
+      return;
+    }
+    const name = object.name || object.type;
+    if (frame) {
+      this.setStatus(`Framed ${name}.`, 'info');
+    } else {
+      const skinned = Boolean((object as THREE.SkinnedMesh).isSkinnedMesh);
+      const kind = skinned
+        ? 'Skinned mesh'
+        : (object as THREE.Mesh).isMesh
+          ? 'Mesh'
+          : (object as THREE.Bone).isBone
+            ? 'Bone'
+            : object.type;
+      this.setStatus(`Selected ${name} · ${kind}.`, 'info');
+    }
+  }
+
+  private frameSelection(): void {
+    if (this.selected) {
+      this.viewport.frameObject(this.selected);
+      this.setStatus(`Framed ${this.selected.name || 'selection'}.`, 'info');
+    } else {
+      this.viewport.frameAll();
+      this.setStatus('Framed the whole scene.', 'info');
+    }
+  }
+
+  private setMode(mode: TransformMode): void {
+    this.viewport.setMode(mode);
+    this.topbar.setMode(mode);
+    this.setStatus(`${MODE_LABELS[mode]} tool active.`, 'info');
+  }
+
+  private setView(view: CameraView, announce = true): void {
+    this.viewChipLabel.textContent = VIEW_LABELS[view];
+    this.viewport.setView(view);
+    this.topbar.setView(view);
+    if (announce) this.setStatus(`Camera: ${VIEW_LABELS[view]} view.`, 'info');
+  }
+
+  private setWireframe(enabled: boolean): void {
+    this.viewport.setWireframe(enabled);
+    this.topbar.setWireframe(enabled);
+    this.setStatus(`Wireframe ${enabled ? 'enabled' : 'disabled'}.`, 'info');
+  }
+
+  private setSkeleton(enabled: boolean): void {
+    this.viewport.setShowSkeleton(enabled);
+    this.topbar.setSkeleton(enabled);
+    this.setStatus(`Skeleton overlay ${enabled ? 'shown' : 'hidden'}.`, 'info');
+  }
+
+  private async handleExport(format: ExportFormat): Promise<void> {
+    if (this.exportBusy) return;
+    this.exportBusy = format;
+    this.topbar.setBusy(format);
+    this.setStatus(`Exporting ${format.toUpperCase()}…`, 'busy');
+    try {
+      const result = await this.exportCurrent(format, { download: true });
+      const size = formatBytes(result.bytes);
+      const clipNote = result.clipNames.length > 0 ? ` · clips: ${result.clipNames.join(', ')}` : '';
+      this.setStatus(`Exported ${result.filename} (${size})${clipNote}.`, 'ready');
+      this.showToast(`Exported ${result.filename} · ${size}`, 'success');
+    } catch (error) {
+      const message = errorMessage(error);
+      this.setStatus(`Export failed: ${message}`, 'error');
+      this.showToast(`Export failed: ${message}`, 'error');
+    } finally {
+      this.exportBusy = null;
+      this.topbar.setBusy(null);
+    }
+  }
+
+  private downloadExport(result: SceneExport): void {
+    const mime = MIME_TYPES[result.format];
+    const blob =
+      result.encoding === 'base64'
+        ? new Blob([decodeBase64(result.data)], { type: mime })
+        : new Blob([result.data], { type: `${mime};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = result.filename;
+    link.rel = 'noopener';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private setStatus(message: string, tone: StatusTone = 'ready'): void {
+    this.statusbar.dataset.tone = tone;
+    this.statusText.textContent = message;
+    this.statusbar.title = message;
+  }
+
+  private showToast(message: string, tone: 'info' | 'success' | 'error'): void {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.dataset.tone = tone;
+    toast.textContent = message;
+    this.toastStack.append(toast);
+    window.setTimeout(() => {
+      toast.classList.add('is-leaving');
+      window.setTimeout(() => toast.remove(), 240);
+    }, 3600);
+  }
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    const target = event.target as HTMLElement | null;
+    const mod = event.metaKey || event.ctrlKey;
+
+    if (mod && event.key === 'Enter') {
+      // CodeMirror's own keymap already fires when the editor has focus.
+      if (target?.closest('.cm-editor')) return;
+      event.preventDefault();
+      void this.runScript();
+      return;
+    }
+
+    const typing = target?.closest('input, textarea, select, [contenteditable="true"], .cm-editor');
+    if (typing || event.altKey || mod) return;
+
+    const key = event.key.toLowerCase();
+    const activation = target?.closest('button, a');
+    if (activation && (key === ' ' || key === 'enter')) return;
+
+    switch (key) {
+      case 'w':
+        this.setMode('translate');
+        break;
+      case 'e':
+        this.setMode('rotate');
+        break;
+      case 'r':
+        this.setMode('scale');
+        break;
+      case 'f':
+        event.preventDefault();
+        this.frameSelection();
+        break;
+      case ' ':
+        event.preventDefault();
+        this.timeline.togglePlay();
+        break;
+      default:
+        return;
+    }
+  };
+}

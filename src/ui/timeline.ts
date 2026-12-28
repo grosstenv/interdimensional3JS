@@ -261,6 +261,7 @@ export class TimelinePanel {
     const duration = this.activeClip?.duration ?? 0;
     const time = THREE.MathUtils.clamp(this.activeAction?.time ?? 0, 0, duration);
     this.scrub.value = String(Math.min(time, Number(this.scrub.max)));
+    this.scrub.style.setProperty('--progress', `${duration > 0 ? (time / duration) * 100 : 0}%`);
     this.currentTime.textContent = time.toFixed(2);
     if (this.activeClip) this.totalTime.textContent = `/ ${duration.toFixed(2)}s`;
   }

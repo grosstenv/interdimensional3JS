@@ -2,7 +2,7 @@ import { basicSetup } from 'codemirror';
 import { indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { javascript } from '@codemirror/lang-javascript';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
@@ -130,16 +130,19 @@ export class ScriptEditor {
           syntaxHighlighting(highlightStyle),
           studioTheme,
           EditorView.lineWrapping,
-          keymap.of([
-            {
-              key: 'Mod-Enter',
-              run: () => {
-                this.onRun();
-                return true;
+          // Highest precedence so defaultKeymap's Mod-Enter (insert blank line) cannot shadow Run.
+          Prec.highest(
+            keymap.of([
+              {
+                key: 'Mod-Enter',
+                run: () => {
+                  this.onRun();
+                  return true;
+                },
               },
-            },
-            indentWithTab,
-          ]),
+              indentWithTab,
+            ]),
+          ),
         ],
       }),
     });
