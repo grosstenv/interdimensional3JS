@@ -164,15 +164,20 @@ export function apply<T extends THREE.BufferGeometry>(
   return applyTransform(geometry, transform);
 }
 
-/** Merges compatible geometries. Shared materials require `useGroups`. */
+/**
+ * Merges compatible geometries. Indexing is normalized to non-indexed so
+ * indexed primitives and non-indexed rounded boxes / CSG outputs can mix.
+ * Shared materials require `useGroups`; all inputs must have the same attributes.
+ */
 export function merge(
   geometries: THREE.BufferGeometry[],
   useGroups = false,
 ): THREE.BufferGeometry {
   if (geometries.length === 0) throw new Error('geo.merge requires at least one geometry.');
-  const merged = mergeGeometries(geometries, useGroups);
+  const normalized = geometries.map((geometry) => (geometry.index ? geometry.toNonIndexed() : geometry));
+  const merged = mergeGeometries(normalized, useGroups);
   if (!merged) {
-    throw new Error('geo.merge failed: all geometries must share the same attributes and indexing.');
+    throw new Error('geo.merge failed: all geometries must share the same attributes (position, normal, uv).');
   }
   return merged;
 }
