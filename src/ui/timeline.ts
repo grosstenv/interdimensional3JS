@@ -1,0 +1,275 @@
+import * as THREE from 'three';
+
+const ICON_PLAY =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.2 2.4v11.2L13.4 8 4.2 2.4Z" fill="currentColor"/></svg>';
+const ICON_PAUSE =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3.4" y="2.6" width="3.3" height="10.8" rx="0.9" fill="currentColor"/><rect x="9.3" y="2.6" width="3.3" height="10.8" rx="0.9" fill="currentColor"/></svg>';
+const ICON_REWIND =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2.4h1.8v11.2H3zM13.2 2.8v10.4L5.8 8l7.4-5.2Z" fill="currentColor"/></svg>';
+
+/** AnimationMixer playback controls: clip selection, transport, scrubbing, speed, and looping. */
+export class TimelinePanel {
+  private readonly root: HTMLElement;
+  private readonly body: HTMLElement;
+  private readonly empty: HTMLElement;
+  private readonly badge: HTMLElement;
+  private readonly playButton: HTMLButtonElement;
+  private readonly rewindButton: HTMLButtonElement;
+  private readonly clipSelect: HTMLSelectElement;
+  private readonly scrub: HTMLInputElement;
+  private readonly speedSelect: HTMLSelectElement;
+  private readonly loopToggle: HTMLInputElement;
+  private readonly currentTime: HTMLElement;
+  private readonly totalTime: HTMLElement;
+  private readonly trackCount: HTMLElement;
+
+  private objectRoot: THREE.Object3D | null = null;
+  private clips: THREE.AnimationClip[] = [];
+  private mixer: THREE.AnimationMixer | null = null;
+  private actions: THREE.AnimationAction[] = [];
+  private activeIndex = -1;
+  private activeAction: THREE.AnimationAction | null = null;
+  private playing = false;
+  private speed = 1;
+  private loop = true;
+  private resumeAfterScrub = false;
+
+  constructor(container: HTMLElement) {
+    container.innerHTML = `
+      <section class="timeline-panel">
+        <header class="panel-head timeline-head">
+          <div class="panel-title-block">
+            <span class="panel-eyebrow">Playback</span>
+            <h2 class="panel-title">Timeline</h2>
+          </div>
+          <span class="clip-badge">0 clips</span>
+        </header>
+        <div class="timeline-body">
+          <div class="transport-row">
+            <button class="transport-button play-button" type="button" title="Play (Space)" aria-label="Play">${ICON_PLAY}</button>
+            <button class="transport-button rewind-button" type="button" title="Restart clip" aria-label="Restart clip">${ICON_REWIND}</button>
+            <select class="clip-select" aria-label="Animation clip"></select>
+            <div class="time-readout"><span class="time-current">0.00</span><span class="time-total">/ 0.00s</span></div>
+          </div>
+          <input class="timeline-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Timeline position" />
+          <div class="timeline-options">
+            <label class="option-field">
+              <span>Speed</span>
+              <select class="speed-select" aria-label="Playback speed">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+            <label class="toggle-field">
+              <input class="loop-toggle" type="checkbox" checked />
+              <span class="toggle-ui"></span>
+              <span>Loop</span>
+            </label>
+            <span class="track-count"></span>
+          </div>
+        </div>
+        <div class="timeline-empty" hidden>
+          <p>No animation clips</p>
+          <span>Add anim.clip(...) in your script to animate bones.</span>
+        </div>
+      </section>`;
+    this.root = container.querySelector('.timeline-panel') as HTMLElement;
+    this.body = container.querySelector('.timeline-body') as HTMLElement;
+    this.empty = container.querySelector('.timeline-empty') as HTMLElement;
+    this.badge = container.querySelector('.clip-badge') as HTMLElement;
+    this.playButton = container.querySelector('.play-button') as HTMLButtonElement;
+    this.rewindButton = container.querySelector('.rewind-button') as HTMLButtonElement;
+    this.clipSelect = container.querySelector('.clip-select') as HTMLSelectElement;
+    this.scrub = container.querySelector('.timeline-scrub') as HTMLInputElement;
+    this.speedSelect = container.querySelector('.speed-select') as HTMLSelectElement;
+    this.loopToggle = container.querySelector('.loop-toggle') as HTMLInputElement;
+    this.currentTime = container.querySelector('.time-current') as HTMLElement;
+    this.totalTime = container.querySelector('.time-total') as HTMLElement;
+    this.trackCount = container.querySelector('.track-count') as HTMLElement;
+
+    this.playButton.addEventListener('click', () => this.togglePlay());
+    this.rewindButton.addEventListener('click', () => this.rewind());
+    this.clipSelect.addEventListener('change', () => {
+      this.activateClip(Number(this.clipSelect.value), true);
+    });
+    this.speedSelect.addEventListener('change', () => {
+      this.speed = Number(this.speedSelect.value) || 1;
+    });
+    this.loopToggle.addEventListener('change', () => this.setLoop(this.loopToggle.checked));
+    this.scrub.addEventListener('input', () => this.onScrubInput());
+    this.scrub.addEventListener('change', () => this.onScrubEnd());
+  }
+
+  /** Binds a new asset and recreates the mixer. Plays the first clip automatically. */
+  attach(root: THREE.Object3D | null, clips: THREE.AnimationClip[]): void {
+    if (this.mixer) {
+      this.mixer.removeEventListener('finished', this.handleFinished);
+      this.mixer.stopAllAction();
+      if (this.objectRoot) this.mixer.uncacheRoot(this.objectRoot);
+      this.mixer = null;
+    }
+    this.objectRoot = root;
+    this.clips = clips;
+    this.actions = [];
+    this.activeAction = null;
+    this.activeIndex = -1;
+    this.playing = false;
+    this.resumeAfterScrub = false;
+
+    this.clipSelect.replaceChildren();
+    this.badge.textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'}`;
+    if (!root || clips.length === 0) {
+      this.body.hidden = true;
+      this.empty.hidden = false;
+      this.root.classList.add('is-empty');
+      this.updateTransport();
+      return;
+    }
+
+    this.root.classList.remove('is-empty');
+    this.body.hidden = false;
+    this.empty.hidden = true;
+    this.mixer = new THREE.AnimationMixer(root);
+    this.mixer.addEventListener('finished', this.handleFinished);
+    const fragment = document.createDocumentFragment();
+    clips.forEach((clip, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = clip.name;
+      fragment.append(option);
+    });
+    this.clipSelect.append(fragment);
+    this.activateClip(0, true);
+  }
+
+  /** Advances playback. Call once per rendered frame with delta seconds. */
+  update(delta: number): void {
+    if (!this.playing || !this.mixer || !this.activeAction) return;
+    this.mixer.update(delta * this.speed);
+    this.syncTimeUI();
+  }
+
+  togglePlay(): void {
+    if (!this.mixer || !this.activeAction || !this.activeClip) return;
+    if (this.playing) {
+      this.playing = false;
+    } else {
+      if (!this.loop && this.activeAction.time >= this.activeClip.duration - 0.001) {
+        this.mixer.setTime(0);
+      }
+      this.activeAction.enabled = true;
+      this.activeAction.paused = false;
+      this.activeAction.play();
+      this.playing = true;
+    }
+    this.updateTransport();
+  }
+
+  rewind(): void {
+    if (!this.mixer || !this.activeAction) return;
+    this.resumeAfterScrub = false;
+    this.mixer.setTime(0);
+    this.syncTimeUI();
+    this.updateTransport();
+  }
+
+  /** Selects a clip by name. Returns false when no such clip exists. */
+  playClip(name: string): boolean {
+    const index = this.clips.findIndex((clip) => clip.name === name);
+    if (index < 0) return false;
+    this.activateClip(index, true);
+    return true;
+  }
+
+  private get activeClip(): THREE.AnimationClip | null {
+    return this.clips[this.activeIndex] ?? null;
+  }
+
+  private activateClip(index: number, autoplay: boolean): void {
+    if (!this.mixer || !this.clips[index]) return;
+    this.playing = false;
+    this.resumeAfterScrub = false;
+    this.mixer.stopAllAction();
+    this.activeIndex = index;
+    this.clipSelect.value = String(index);
+    const clip = this.clips[index];
+    this.loop = clip.userData?.loop !== false;
+    this.loopToggle.checked = this.loop;
+    this.activeAction = this.actions[index] ?? this.mixer.clipAction(clip, this.objectRoot!);
+    this.actions[index] = this.activeAction;
+    this.applyLoop();
+    this.activeAction.reset().play();
+    this.mixer.setTime(0);
+    this.playing = autoplay;
+    this.scrub.min = '0';
+    this.scrub.max = String(Math.max(clip.duration - 0.001, 0));
+    this.scrub.step = '0.001';
+    this.totalTime.textContent = `/ ${clip.duration.toFixed(2)}s`;
+    this.trackCount.textContent = `${clip.tracks.length} track${clip.tracks.length === 1 ? '' : 's'}`;
+    this.clipSelect.disabled = this.clips.length < 2;
+    this.syncTimeUI();
+    this.updateTransport();
+  }
+
+  private applyLoop(): void {
+    if (!this.activeAction) return;
+    this.activeAction.setLoop(this.loop ? THREE.LoopRepeat : THREE.LoopOnce, this.loop ? Infinity : 1);
+    this.activeAction.clampWhenFinished = !this.loop;
+  }
+
+  private setLoop(enabled: boolean): void {
+    if (!this.mixer || !this.activeAction) return;
+    const time = Math.min(this.activeAction.time, Math.max((this.activeClip?.duration ?? 0) - 0.001, 0));
+    this.loop = enabled;
+    this.applyLoop();
+    this.activeAction.reset().play();
+    this.mixer.setTime(time);
+    this.syncTimeUI();
+    this.updateTransport();
+  }
+
+  private onScrubInput(): void {
+    if (!this.mixer || !this.activeAction) return;
+    if (this.playing) {
+      this.playing = false;
+      this.resumeAfterScrub = true;
+    }
+    this.mixer.setTime(Number(this.scrub.value));
+    this.syncTimeUI();
+    this.updateTransport();
+  }
+
+  private onScrubEnd(): void {
+    if (this.resumeAfterScrub) {
+      this.resumeAfterScrub = false;
+      this.playing = true;
+      this.updateTransport();
+    }
+  }
+
+  private handleFinished = (event: { action?: THREE.AnimationAction }): void => {
+    if (event.action !== this.activeAction) return;
+    this.playing = false;
+    this.updateTransport();
+    this.syncTimeUI();
+  };
+
+  private syncTimeUI(): void {
+    const duration = this.activeClip?.duration ?? 0;
+    const time = THREE.MathUtils.clamp(this.activeAction?.time ?? 0, 0, duration);
+    this.scrub.value = String(Math.min(time, Number(this.scrub.max)));
+    this.currentTime.textContent = time.toFixed(2);
+    if (this.activeClip) this.totalTime.textContent = `/ ${duration.toFixed(2)}s`;
+  }
+
+  private updateTransport(): void {
+    this.playButton.innerHTML = this.playing ? ICON_PAUSE : ICON_PLAY;
+    const label = this.playing ? 'Pause (Space)' : 'Play (Space)';
+    this.playButton.title = label;
+    this.playButton.setAttribute('aria-label', label);
+    this.playButton.classList.toggle('is-playing', this.playing);
+  }
+}
