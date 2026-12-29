@@ -4,18 +4,20 @@
 
 interdimensional3JS is a browser-native, AI-friendly 3D modeling, rigging, and animation studio built on Vite, TypeScript, and Three.js. Write TypeScript builder scripts in the built-in editor and watch procedural models rebuild live in a Blender-style viewport — or let an external coding agent drive the same studio through a local CLI and HTTP bridge.
 
+> **Live Demo Note:** The hosted browser demo on GitHub Pages runs the full client-side 3D modeling, sculpting, rigging, animation, and export engine, but does not include the local CLI or MCP agent bridge (which require running the local dev server).
+
 ![interdimensional3JS studio demo: the Spark robot waving in the viewport](docs/demo.gif)
 
 ## Features
 
 - **Live viewport:** PBR preview lighting and shadows, orbit/pan/zoom, click selection, move/rotate/scale gizmo for meshes, groups, and bones, skeleton/grid/wireframe helpers, preset views (perspective, front, side, top), and frame-selection shortcuts.
 - **Script-first modeling:** in-browser TypeScript transpilation with a CodeMirror editor. Compile errors leave the current scene untouched; runtime errors roll back to the last good build.
-- **Procedural toolkit:** transformed primitives, smoothed normals, geometry merging, CSG union/subtract/intersect, PBR material presets, and exportable lights.
+- **Procedural & organic sculpting toolkit:** transformed primitives, multi-brush vertex sculpting (`geo.sculpt` with clay/inflate/flatten/pinch/smooth/crease & symmetry), mesh modifiers (`geo.deform`: bend, twist, taper, wave), deterministic surface noise (`geo.noise`), `geo.lathe`, `geo.tube` with radial tapering, `geo.extrude`, `geo.subdivide`, smoothed normals, CSG union/subtract/intersect, PBR material presets, and exportable lights.
 - **Rigging and animation:** named bone hierarchies, automatic proximity skinning (or rigid bone binding), quaternion/position/scale keyframes, looping clips, and a timeline with transport, scrubbing, speed, and loop controls.
 - **Scene panels:** hierarchy tree, inspector for transforms, materials, and lights, and an animation timeline.
 - **Exports:** binary glTF (`.glb` with skeleton and selected clips), Wavefront OBJ (static pose), and standalone Three.js TypeScript (`createModel()`), downloadable from the topbar.
 - **Built-in demo "Spark":** a procedural, CSG-sculpted, skinned robot with a 17-bone rig and `Idle`/`Wave` clips.
-- **Agent bridge and CLI:** a long-poll bridge inside the Vite dev server plus a command-line client for building scripts, inspecting scenes, capturing clean screenshots, and exporting files from the same live studio.
+- **Agent bridge and CLI:** a long-poll bridge inside the Vite dev server plus a command-line client for building scripts, inspecting scenes, capturing clean multi-angle & close-up (`--focus` / `--zoom`) screenshots, and exporting files from the same live studio.
 
 ## Quick start
 
