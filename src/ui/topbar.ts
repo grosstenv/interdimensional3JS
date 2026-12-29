@@ -14,6 +14,8 @@ export interface TopbarHandlers {
   onWireframe: (enabled: boolean) => void;
   onSkeleton: (enabled: boolean) => void;
   onExport: (format: ExportFormat) => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onReset: () => void;
 }
 
@@ -31,6 +33,8 @@ const ICON = {
   skeleton: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="12" r="1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="12" cy="4" r="1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m5.4 10.6 5.2-5.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
   download: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v7.6m0 0 2.9-2.9M8 9.6 5.1 6.7M2.6 11.2v1.5c0 .65.53 1.2 1.2 1.2h8.4c.67 0 1.2-.55 1.2-1.2v-1.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   reset: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 2.8v3.8h3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.3 6.3A5.3 5.3 0 1 1 8 13.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  undo: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 3.6 2.4 6.8l3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.8 6.8h6.1a4.1 4.1 0 0 1 0 8.2H6.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  redo: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10.4 3.6 3.2 3.2-3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.2 6.8H7.1a4.1 4.1 0 0 0 0 8.2h2.7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
 } as const;
 
 function integer(value: number): string {
@@ -46,6 +50,8 @@ export class Topbar {
   private readonly wireframeButton: HTMLButtonElement;
   private readonly skeletonButton: HTMLButtonElement;
   private readonly exportButtons: HTMLButtonElement[];
+  private readonly undoButton: HTMLButtonElement;
+  private readonly redoButton: HTMLButtonElement;
   private readonly sourceEl: HTMLElement;
   private busy: ExportFormat | null = null;
   private canExport = false;
@@ -69,6 +75,10 @@ export class Topbar {
           <div class="topbar-stat"><b data-stat="clips">0</b><span>Clips</span></div>
         </div>
         <div class="toolbar">
+          <div class="segmented history-group" role="group" aria-label="History">
+            <button class="tool-btn history-btn" type="button" data-history="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>${ICON.undo}</button>
+            <button class="tool-btn history-btn" type="button" data-history="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>${ICON.redo}</button>
+          </div>
           <div class="segmented" role="group" aria-label="Transform tools">
             <button class="tool-btn" type="button" data-mode="translate" title="Move tool (W)" aria-pressed="false">${ICON.move}<span class="tool-text">Move</span></button>
             <button class="tool-btn" type="button" data-mode="rotate" title="Rotate tool (E)" aria-pressed="false">${ICON.rotate}<span class="tool-text">Rotate</span></button>
@@ -107,6 +117,8 @@ export class Topbar {
     this.wireframeButton = container.querySelector('[data-toggle="wireframe"]') as HTMLButtonElement;
     this.skeletonButton = container.querySelector('[data-toggle="skeleton"]') as HTMLButtonElement;
     this.exportButtons = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-export]'));
+    this.undoButton = container.querySelector('[data-history="undo"]') as HTMLButtonElement;
+    this.redoButton = container.querySelector('[data-history="redo"]') as HTMLButtonElement;
 
     for (const button of this.modeButtons) {
       button.addEventListener('click', () => {
@@ -141,6 +153,12 @@ export class Topbar {
     }
     (container.querySelector('.reset-button') as HTMLButtonElement).addEventListener('click', () => {
       handlers.onReset();
+    });
+    this.undoButton.addEventListener('click', () => {
+      if (!this.undoButton.disabled) handlers.onUndo();
+    });
+    this.redoButton.addEventListener('click', () => {
+      if (!this.redoButton.disabled) handlers.onRedo();
     });
   }
 
@@ -180,6 +198,13 @@ export class Topbar {
   setSkeleton(enabled: boolean): void {
     this.skeletonButton.classList.toggle('is-active', enabled);
     this.skeletonButton.setAttribute('aria-pressed', String(enabled));
+  }
+
+  setHistory(canUndo: boolean, canRedo: boolean): void {
+    this.undoButton.disabled = !canUndo;
+    this.redoButton.disabled = !canRedo;
+    this.undoButton.setAttribute('aria-disabled', String(!canUndo));
+    this.redoButton.setAttribute('aria-disabled', String(!canRedo));
   }
 
   /** Enables export buttons only when a model exists and no export is running. */

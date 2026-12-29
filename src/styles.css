@@ -409,6 +409,21 @@ select option {
   color: var(--accent-strong);
 }
 
+.tool-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.32;
+}
+
+.tool-btn:disabled:hover {
+  color: #8091a9;
+  background: transparent;
+}
+
+.history-btn {
+  width: 26px;
+  padding: 0;
+}
+
 .segmented--helpers .tool-btn.is-active {
   color: #ffe2c8;
   background: linear-gradient(180deg, rgba(255, 138, 61, 0.2), rgba(255, 138, 61, 0.1));

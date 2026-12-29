@@ -116,6 +116,26 @@ export class Studio {
     this.emitChange();
   }
 
+  /** Replaces the live asset with a prepared root and clips (used by undo/redo). */
+  setContent(root: THREE.Group, clips: THREE.AnimationClip[]): void {
+    this.resetContent();
+    this.root.name = root.name || 'Model';
+    this.root.position.copy(root.position);
+    this.root.quaternion.copy(root.quaternion);
+    this.root.scale.copy(root.scale);
+    this.root.visible = root.visible;
+    for (const child of [...root.children]) this.root.add(child);
+    this.clips = clips;
+    this.revision++;
+    this.emitChange();
+  }
+
+  /** Notifies listeners after an in-place scene mutation (transform, paste, delete). */
+  notifyChange(): void {
+    this.revision++;
+    this.emitChange();
+  }
+
   async runScript(code: string, sourceName = 'builder.ts'): Promise<void> {
     const prepared = prepareScript(code, sourceName);
     this.resetContent();

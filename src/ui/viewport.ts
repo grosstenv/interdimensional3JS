@@ -25,6 +25,7 @@ export class Viewport {
   readonly transform: TransformControls;
   onPick?: (object: THREE.Object3D | null) => void;
   onTransform?: (object: THREE.Object3D) => void;
+  onTransformEnd?: (object: THREE.Object3D) => void;
   onFrame?: (delta: number) => void;
 
   private readonly container: HTMLElement;
@@ -48,6 +49,7 @@ export class Viewport {
   private wireframe = false;
   private showSkeleton = true;
   private pointerDown: { x: number; y: number; button: number } | null = null;
+  private transformStart: { position: THREE.Vector3; quaternion: THREE.Quaternion; scale: THREE.Vector3 } | null = null;
   private disposed = false;
 
   constructor(container: HTMLElement) {
@@ -134,7 +136,28 @@ export class Viewport {
     this.gizmo.visible = false;
     this.scene.add(this.gizmo);
     this.transform.addEventListener('dragging-changed', (event) => {
-      this.orbit.enabled = !(event as unknown as { value: boolean }).value;
+      const dragging = (event as unknown as { value: boolean }).value;
+      this.orbit.enabled = !dragging;
+      const target = this.transform.object;
+      if (dragging) {
+        this.transformStart = target
+          ? {
+              position: target.position.clone(),
+              quaternion: target.quaternion.clone(),
+              scale: target.scale.clone(),
+            }
+          : null;
+      } else {
+        const start = this.transformStart;
+        this.transformStart = null;
+        if (start && target && this.selected) {
+          const changed =
+            !start.position.equals(target.position) ||
+            !start.quaternion.equals(target.quaternion) ||
+            !start.scale.equals(target.scale);
+          if (changed) this.onTransformEnd?.(this.selected);
+        }
+      }
     });
     this.transform.addEventListener('objectChange', () => {
       if (!this.selected) return;

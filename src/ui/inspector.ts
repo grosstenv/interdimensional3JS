@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 export interface InspectorOptions {
   onEdited?: (object: THREE.Object3D) => void;
+  onEditCommit?: (object: THREE.Object3D) => void;
 }
 
 type Tag = keyof HTMLElementTagNameMap;
@@ -78,6 +79,13 @@ export class InspectorPanel {
 
   refreshTransform(): void {
     this.syncTransform?.();
+  }
+
+  private commitChange(input: HTMLInputElement, commit: () => void): void {
+    const value = input.value;
+    if (input.dataset.committedValue === value) return;
+    input.dataset.committedValue = value;
+    commit();
   }
 
   private buildSummary(object: THREE.Object3D): void {
@@ -172,6 +180,9 @@ export class InspectorPanel {
           }
           this.options.onEdited?.(object);
         });
+        input.addEventListener('change', () => {
+          this.commitChange(input, () => this.options.onEditCommit?.(object));
+        });
         input.addEventListener('blur', () => this.syncTransform?.());
         inputs[kind].push(input);
         field.append(input);
@@ -187,16 +198,22 @@ export class InspectorPanel {
 
     const sync = (): void => {
       axes.forEach((axis, index) => {
-        inputs.position[index].value = format(object.position[axis], 3);
-        inputs.rotation[index].value = format(THREE.MathUtils.radToDeg(object.rotation[axis]), 1);
-        inputs.scale[index].value = format(object.scale[axis], 3);
+        const positionInput = inputs.position[index];
+        const rotationInput = inputs.rotation[index];
+        const scaleInput = inputs.scale[index];
+        positionInput.value = format(object.position[axis], 3);
+        rotationInput.value = format(THREE.MathUtils.radToDeg(object.rotation[axis]), 1);
+        scaleInput.value = format(object.scale[axis], 3);
+        positionInput.dataset.committedValue = positionInput.value;
+        rotationInput.dataset.committedValue = rotationInput.value;
+        scaleInput.dataset.committedValue = scaleInput.value;
       });
     };
     sync();
     this.syncTransform = sync;
   }
 
-  private colorRow(label: string, color: THREE.Color, onChange: () => void): HTMLElement {
+  private colorRow(label: string, color: THREE.Color, onChange: () => void, onCommit?: () => void): HTMLElement {
     const row = h('div', 'prop-row color-row');
     row.append(h('span', 'prop-label', label));
     const control = h('div', 'color-control');
@@ -205,10 +222,14 @@ export class InspectorPanel {
     input.value = `#${color.getHexString()}`;
     input.setAttribute('aria-label', label);
     const code = h('code', 'color-hex', `#${color.getHexString().toUpperCase()}`);
+    input.dataset.committedValue = input.value;
     input.addEventListener('input', () => {
       color.set(input.value);
       code.textContent = input.value.toUpperCase();
       onChange();
+    });
+    input.addEventListener('change', () => {
+      this.commitChange(input, () => onCommit?.());
     });
     control.append(input, code);
     row.append(control);
@@ -222,6 +243,7 @@ export class InspectorPanel {
     max: number,
     step: number,
     onInput: (value: number) => void,
+    onCommit?: () => void,
   ): HTMLElement {
     const row = h('div', 'prop-row slider-row');
     row.append(h('span', 'prop-label', label));
@@ -239,11 +261,15 @@ export class InspectorPanel {
       input.style.setProperty('--progress', `${THREE.MathUtils.clamp(ratio * 100, 0, 100)}%`);
     };
     syncProgress(value);
+    input.dataset.committedValue = input.value;
     input.addEventListener('input', () => {
       const next = Number(input.value);
       onInput(next);
       output.textContent = Number(next.toFixed(2)).toString();
       syncProgress(next);
+    });
+    input.addEventListener('change', () => {
+      this.commitChange(input, () => onCommit?.());
     });
     control.append(input, output);
     row.append(control);
@@ -289,39 +315,84 @@ export class InspectorPanel {
         return;
       }
 
+      const commit = (): void => {
+        this.options.onEditCommit?.(mesh);
+      };
       fields.append(
-        this.colorRow('Base Color', standard.color, () => {
-          material.needsUpdate = true;
-        }),
+        this.colorRow(
+          'Base Color',
+          standard.color,
+          () => {
+            material.needsUpdate = true;
+          },
+          commit,
+        ),
       );
       fields.append(
-        this.rangeRow('Metalness', standard.metalness, 0, 1, 0.01, (value) => {
-          standard.metalness = value;
-        }),
+        this.rangeRow(
+          'Metalness',
+          standard.metalness,
+          0,
+          1,
+          0.01,
+          (value) => {
+            standard.metalness = value;
+          },
+          commit,
+        ),
       );
       fields.append(
-        this.rangeRow('Roughness', standard.roughness, 0, 1, 0.01, (value) => {
-          standard.roughness = value;
-        }),
+        this.rangeRow(
+          'Roughness',
+          standard.roughness,
+          0,
+          1,
+          0.01,
+          (value) => {
+            standard.roughness = value;
+          },
+          commit,
+        ),
       );
 
       if (standard.emissive && (standard.emissive.getHex() !== 0 || standard.emissiveIntensity > 0)) {
         fields.append(
-          this.colorRow('Emission', standard.emissive, () => {
-            material.needsUpdate = true;
-          }),
+          this.colorRow(
+            'Emission',
+            standard.emissive,
+            () => {
+              material.needsUpdate = true;
+            },
+            commit,
+          ),
         );
         fields.append(
-          this.rangeRow('Glow', standard.emissiveIntensity, 0, 5, 0.05, (value) => {
-            standard.emissiveIntensity = value;
-          }),
+          this.rangeRow(
+            'Glow',
+            standard.emissiveIntensity,
+            0,
+            5,
+            0.05,
+            (value) => {
+              standard.emissiveIntensity = value;
+            },
+            commit,
+          ),
         );
       }
       if (material.transparent || material.opacity < 1) {
         fields.append(
-          this.rangeRow('Opacity', material.opacity, 0, 1, 0.01, (value) => {
-            material.opacity = value;
-          }),
+          this.rangeRow(
+            'Opacity',
+            material.opacity,
+            0,
+            1,
+            0.01,
+            (value) => {
+              material.opacity = value;
+            },
+            commit,
+          ),
         );
       }
     };
@@ -330,15 +401,31 @@ export class InspectorPanel {
 
   private buildLight(light: THREE.Light): void {
     const section = this.addSection('Light');
+    const commit = (): void => {
+      this.options.onEditCommit?.(light);
+    };
     section.append(
-      this.colorRow('Color', light.color, () => {
-        /* color is applied live */
-      }),
+      this.colorRow(
+        'Color',
+        light.color,
+        () => {
+          /* color is applied live */
+        },
+        commit,
+      ),
     );
     section.append(
-      this.rangeRow('Intensity', light.intensity, 0, 10, 0.1, (value) => {
-        light.intensity = value;
-      }),
+      this.rangeRow(
+        'Intensity',
+        light.intensity,
+        0,
+        10,
+        0.1,
+        (value) => {
+          light.intensity = value;
+        },
+        commit,
+      ),
     );
   }
 }

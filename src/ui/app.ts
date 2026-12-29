@@ -3,6 +3,7 @@ import robotSource from '../examples/rigged_robot.ts?raw';
 import { EXPORT_EXTENSIONS, Studio, exportScene, type ExportFormat, type SceneExport } from '../engine';
 import { ScriptEditor } from './editor';
 import { HierarchyPanel } from './hierarchy';
+import { HistoryStack, captureScene, cloneObjectSubtree, cloneScene, type HistoryEntry } from './history';
 import { InspectorPanel } from './inspector';
 import { TimelinePanel } from './timeline';
 import { Topbar } from './topbar';
@@ -53,6 +54,11 @@ export interface StudioAppOptions {
 
 type StatusTone = 'ready' | 'busy' | 'info' | 'error';
 
+interface ObjectClipboard {
+  object: THREE.Object3D;
+  parent: THREE.Object3D | null;
+}
+
 function errorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message || String(error) : String(error);
   return raw.replace(/\n{3,}/g, '\n\n').trim() || 'Unknown build error.';
@@ -100,6 +106,8 @@ export class StudioApp {
   private currentView: CameraView = 'perspective';
   private lastGood: { code: string; source: string } | null = null;
   private selected: THREE.Object3D | null = null;
+  private readonly history = new HistoryStack();
+  private clipboard: ObjectClipboard | null = null;
   private running = false;
   private exportBusy: ExportFormat | null = null;
   private disposed = false;
@@ -180,6 +188,9 @@ export class StudioApp {
       onEdited: (object) => {
         if (object === this.selected) this.viewport.setSelected(object);
       },
+      onEditCommit: () => {
+        this.pushHistory();
+      },
     });
     this.timeline = new TimelinePanel(this.require('#timeline-host'));
     this.topbar = new Topbar(this.require('#topbar-host'), {
@@ -190,6 +201,12 @@ export class StudioApp {
       onExport: (format) => {
         void this.handleExport(format);
       },
+      onUndo: () => {
+        this.undo();
+      },
+      onRedo: () => {
+        this.redo();
+      },
       onReset: () => {
         void this.resetDemo();
       },
@@ -198,6 +215,9 @@ export class StudioApp {
     this.viewport.onPick = (object) => this.handleUserSelect(object);
     this.viewport.onTransform = (object) => {
       if (object === this.selected) this.inspector.refreshTransform();
+    };
+    this.viewport.onTransformEnd = () => {
+      this.pushHistory();
     };
     this.viewport.onFrame = (delta) => this.timeline.update(delta);
     this.studio.onChange = (studio) => this.handleSceneChange(studio);
@@ -215,6 +235,7 @@ export class StudioApp {
     this.topbar.setView('perspective');
     this.topbar.setWireframe(false);
     this.topbar.setSkeleton(true);
+    this.topbar.setHistory(false, false);
     this.updateEmptyState();
     return this.runScript();
   }
@@ -253,6 +274,7 @@ export class StudioApp {
         `Built ${sourceName} in ${durationMs} ms — ${scene.stats.triangles.toLocaleString('en-US')} triangles, ${scene.stats.bones} bones, ${scene.clips.length} clip${scene.clips.length === 1 ? '' : 's'}.`,
         'ready',
       );
+      this.pushHistory();
       return { ok: true, durationMs, outcome: 'built' };
     } catch (error) {
       const durationMs = Math.round(performance.now() - started);
@@ -349,10 +371,29 @@ export class StudioApp {
     return this.selected;
   }
 
+  /** Restores the previous history snapshot. Returns false when nothing to undo. */
+  undo(): boolean {
+    if (this.running) return false;
+    const entry = this.history.undo();
+    if (!entry) return false;
+    this.restoreHistoryEntry(entry, 'Undid last change.');
+    return true;
+  }
+
+  /** Restores the next history snapshot. Returns false when nothing to redo. */
+  redo(): boolean {
+    if (this.running) return false;
+    const entry = this.history.redo();
+    if (!entry) return false;
+    this.restoreHistoryEntry(entry, 'Redid last change.');
+    return true;
+  }
+
   /** Unbinds listeners and releases the WebGL context. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.history.clear();
     window.removeEventListener('keydown', this.handleKeyDown);
     this.studio.onChange = undefined;
     this.editor.destroy();
@@ -387,6 +428,76 @@ export class StudioApp {
   private updateEmptyState(): void {
     const empty = this.studio.describe().stats.objects === 0;
     this.emptyOverlay.hidden = !empty;
+  }
+
+  private pushHistory(): void {
+    const entry: HistoryEntry = {
+      code: this.editor.getCode(),
+      sourceName: this.sourceName,
+      scene: captureScene(this.studio.root, this.studio.clips),
+    };
+    this.history.push(entry);
+    this.syncHistoryControls();
+  }
+
+  private syncHistoryControls(): void {
+    this.topbar.setHistory(this.history.canUndo, this.history.canRedo);
+  }
+
+  private restoreHistoryEntry(entry: HistoryEntry, message: string): void {
+    this.editor.setCode(entry.code);
+    this.sourceName = entry.sourceName;
+    this.editor.setSourceName(entry.sourceName);
+    this.lastGood = { code: entry.code, source: entry.sourceName };
+    this.studio.sourceName = entry.sourceName;
+    const scene = cloneScene(entry.scene);
+    this.studio.setContent(scene.root, scene.clips);
+    this.syncHistoryControls();
+    this.setStatus(message, 'info');
+  }
+
+  private uniqueObjectName(name: string): string {
+    const base = name.replace(/\s+Copy(?:\s+\d+)?$/i, '').trim() || 'Object';
+    let candidate = `${base} Copy`;
+    let suffix = 2;
+    while (this.studio.root.getObjectByName(candidate)) {
+      candidate = `${base} Copy ${suffix++}`;
+    }
+    return candidate;
+  }
+
+  private copySelection(): void {
+    if (!this.selected) return;
+    const parent = this.selected.parent && this.isInAsset(this.selected.parent) ? this.selected.parent : null;
+    this.clipboard = { object: cloneObjectSubtree(this.selected, true), parent };
+    const name = this.selected.name || this.selected.type;
+    this.setStatus(`Copied ${name}.`, 'info');
+  }
+
+  private pasteClipboard(): void {
+    if (!this.clipboard) return;
+    const clone = cloneObjectSubtree(this.clipboard.object, true);
+    const parent = this.clipboard.parent && this.isInAsset(this.clipboard.parent) ? this.clipboard.parent : this.studio.root;
+    clone.name = this.uniqueObjectName(clone.name || clone.type || 'Object');
+    clone.position.x += 0.35;
+    clone.position.z += 0.35;
+    parent.add(clone);
+    this.studio.notifyChange();
+    this.selectObject(clone);
+    this.pushHistory();
+    this.setStatus(`Pasted ${clone.name}.`, 'info');
+  }
+
+  private deleteSelection(): void {
+    const target = this.selected;
+    if (!target) return;
+    const parent = target.parent;
+    if (!parent || !this.isInAsset(parent)) return;
+    const name = target.name || target.type;
+    parent.remove(target);
+    this.studio.notifyChange();
+    this.pushHistory();
+    this.setStatus(`Deleted ${name}.`, 'info');
   }
 
   private isInAsset(object: THREE.Object3D): boolean {
@@ -545,19 +656,49 @@ export class StudioApp {
   private handleKeyDown = (event: KeyboardEvent): void => {
     const target = event.target as HTMLElement | null;
     const mod = event.metaKey || event.ctrlKey;
+    const typing = target?.closest('input, textarea, select, [contenteditable="true"], .cm-editor');
+    const key = event.key.toLowerCase();
 
     if (mod && event.key === 'Enter') {
       // CodeMirror's own keymap already fires when the editor has focus.
-      if (target?.closest('.cm-editor')) return;
+      if (typing) return;
       event.preventDefault();
       void this.runScript();
       return;
     }
 
-    const typing = target?.closest('input, textarea, select, [contenteditable="true"], .cm-editor');
-    if (typing || event.altKey || mod) return;
+    // Let CodeMirror and form fields handle their own native undo/redo/copy/paste.
+    if (typing) return;
 
-    const key = event.key.toLowerCase();
+    if (mod && !event.altKey) {
+      if (key === 'z') {
+        const handled = event.shiftKey ? this.redo() : this.undo();
+        if (handled) event.preventDefault();
+        return;
+      }
+      if (key === 'y' && !event.shiftKey) {
+        if (this.redo()) event.preventDefault();
+        return;
+      }
+      if (key === 'c') {
+        if (this.selected) {
+          event.preventDefault();
+          this.copySelection();
+        }
+        return;
+      }
+      if (key === 'v') {
+        if (this.clipboard) {
+          event.preventDefault();
+          this.pasteClipboard();
+        }
+        return;
+      }
+      return;
+    }
+
+    if (event.altKey || mod) return;
+
     const activation = target?.closest('button, a');
     if (activation && (key === ' ' || key === 'enter')) return;
 
@@ -578,6 +719,13 @@ export class StudioApp {
       case ' ':
         event.preventDefault();
         this.timeline.togglePlay();
+        break;
+      case 'delete':
+      case 'backspace':
+        if (this.selected) {
+          event.preventDefault();
+          this.deleteSelection();
+        }
         break;
       default:
         return;
