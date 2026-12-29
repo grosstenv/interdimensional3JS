@@ -16,7 +16,7 @@ const plural = (count: number, singular: string, pluralForm = `${singular}s`): s
 
 export const UI = {
   app: {
-    title: 'interdimensionalJS Studio',
+    title: 'interdimensional3JS Studio',
     aria: {
       editor: 'Builder script editor',
       viewport: '3D viewport',
@@ -55,7 +55,7 @@ export const UI = {
     fileAccept: '.ts,.js,.glb,.gltf,.obj',
   },
   topbar: {
-    brandTitle: 'interdimensionalJS Studio',
+    brandTitle: 'interdimensional3JS Studio',
     brandName: 'interdimensional',
     brandJs: 'JS',
     brandSub: 'Studio',

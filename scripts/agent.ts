@@ -22,7 +22,7 @@ const DEFAULT_URL = 'http://127.0.0.1:5173';
 const VITE_BIN = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
 const HEADLESS_ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
-const USAGE = `interdimensionalJS agent CLI
+const USAGE = `interdimensional3JS agent CLI
 
 Usage:
   npm run agent -- <command> [options]

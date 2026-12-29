@@ -1,10 +1,10 @@
-# interdimensionalJS
+# interdimensional3JS
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20Studio-5aa9ff?style=flat-square)](https://grosstenv.github.io/interdimensionalJS/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20Studio-5aa9ff?style=flat-square)](https://grosstenv.github.io/interdimensional3JS/)
 
-interdimensionalJS is a browser-native, AI-friendly 3D modeling, rigging, and animation studio built on Vite, TypeScript, and Three.js. Write TypeScript builder scripts in the built-in editor and watch procedural models rebuild live in a Blender-style viewport — or let an external coding agent drive the same studio through a local CLI and HTTP bridge.
+interdimensional3JS is a browser-native, AI-friendly 3D modeling, rigging, and animation studio built on Vite, TypeScript, and Three.js. Write TypeScript builder scripts in the built-in editor and watch procedural models rebuild live in a Blender-style viewport — or let an external coding agent drive the same studio through a local CLI and HTTP bridge.
 
-![interdimensionalJS studio demo: the Spark robot waving in the viewport](docs/demo.gif)
+![interdimensional3JS studio demo: the Spark robot waving in the viewport](docs/demo.gif)
 
 ## Features
 
@@ -49,10 +49,10 @@ When a studio tab is open in a browser, the CLI drives that live instance. Other
 ```json
 {
   "mcpServers": {
-    "interdimensionaljs": {
+    "interdimensional3js": {
       "command": "npm",
       "args": ["run", "--silent", "mcp"],
-      "cwd": "/path/to/interdimensionalJS"
+      "cwd": "/path/to/interdimensional3JS"
     }
   }
 }
@@ -78,6 +78,6 @@ Builder scripts export an async function receiving `{ studio, THREE, geo, mat, c
 
 ## License
 
-interdimensionalJS is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). See [LICENSE](LICENSE).
+interdimensional3JS is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). See [LICENSE](LICENSE).
 
 **Dual licensing:** if AGPL-3.0 does not fit your project (for example, because you want to ship proprietary derivatives without AGPL source obligations), a separate commercial license is available from the copyright holder. Open an issue in this repository to discuss commercial terms.

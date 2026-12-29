@@ -206,7 +206,7 @@ export function agentBridgePlugin(): Plugin {
         }));
         return {
           ok: true,
-          name: 'interdimensionalJS agent bridge',
+          name: 'interdimensional3JS agent bridge',
           clients: summary,
           interactive: summary.filter((client) => client.kind === 'interactive' && client.connected).length,
           headless: summary.filter((client) => client.kind === 'headless' && client.connected).length,

@@ -90,7 +90,7 @@ const scriptInputSchema = {
   code: z.string().optional().describe('Inline builder script source to run before the command (alternative to script).'),
 };
 
-const server = new McpServer({ name: 'interdimensionaljs', version: '0.1.0' });
+const server = new McpServer({ name: 'interdimensional3js', version: '0.1.0' });
 
 server.registerTool(
   'exec',
