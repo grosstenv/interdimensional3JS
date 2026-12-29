@@ -1,5 +1,6 @@
 import './styles.css';
 import { StudioApp } from './ui/app';
+import { UI } from './ui/strings';
 
 declare global {
   interface Window {
@@ -9,12 +10,12 @@ declare global {
 }
 
 const container = document.querySelector<HTMLDivElement>('#app');
-if (!container) throw new Error('Missing #app mount point.');
+if (!container) throw new Error(UI.errors.missingMount);
 
 const app = new StudioApp(container);
 window.interdimensionalStudio = app;
 void app.init().catch((error: unknown) => {
-  console.error('Failed to initialize the studio:', error);
+  console.error(UI.errors.initFailed, error);
 });
 
 // The local agent bridge only exists during `vite dev`; connect the page to it

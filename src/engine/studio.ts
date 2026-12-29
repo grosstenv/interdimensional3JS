@@ -136,6 +136,16 @@ export class Studio {
     this.emitChange();
   }
 
+  /** Replaces the live asset with an imported model and optional animation clips. */
+  importAsset(object: THREE.Object3D, clips: THREE.AnimationClip[] = [], sourceName = 'imported'): void {
+    this.resetContent();
+    this.root.add(object);
+    this.clips = clips;
+    this.sourceName = sourceName;
+    this.revision++;
+    this.emitChange();
+  }
+
   async runScript(code: string, sourceName = 'builder.ts'): Promise<void> {
     const prepared = prepareScript(code, sourceName);
     this.resetContent();

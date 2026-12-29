@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { UI } from './strings';
 
 export interface HierarchyPanelOptions {
   onSelect: (object: THREE.Object3D | null) => void;
@@ -14,11 +15,13 @@ const ICONS: Record<string, string> = {
 };
 
 function iconFor(object: THREE.Object3D): { kind: string; label: string } {
-  if ((object as THREE.SkinnedMesh).isSkinnedMesh) return { kind: 'skinned', label: 'Skinned mesh' };
-  if ((object as THREE.Mesh).isMesh) return { kind: 'mesh', label: 'Mesh' };
-  if ((object as THREE.Bone).isBone) return { kind: 'bone', label: 'Bone' };
-  if ((object as THREE.Light).isLight) return { kind: 'light', label: object.type.replace('Light', '') + ' light' };
-  if ((object as THREE.Group).isGroup) return { kind: 'group', label: 'Group' };
+  if ((object as THREE.SkinnedMesh).isSkinnedMesh) return { kind: 'skinned', label: UI.hierarchy.kind.skinned };
+  if ((object as THREE.Mesh).isMesh) return { kind: 'mesh', label: UI.hierarchy.kind.mesh };
+  if ((object as THREE.Bone).isBone) return { kind: 'bone', label: UI.hierarchy.kind.bone };
+  if ((object as THREE.Light).isLight) {
+    return { kind: 'light', label: object.type.replace('Light', '') + UI.hierarchy.kinds.lightSuffix };
+  }
+  if ((object as THREE.Group).isGroup) return { kind: 'group', label: UI.hierarchy.kinds.group };
   return { kind: 'group', label: object.type };
 }
 
@@ -39,17 +42,17 @@ export class HierarchyPanel {
       <section class="hierarchy-panel">
         <header class="panel-head">
           <div class="panel-title-block">
-            <span class="panel-eyebrow">Scene</span>
-            <h2 class="panel-title">Hierarchy</h2>
+            <span class="panel-eyebrow">${UI.hierarchy.eyebrow}</span>
+            <h2 class="panel-title">${UI.hierarchy.title}</h2>
           </div>
-          <button class="icon-button frame-button" type="button" title="Frame selection in viewport (F)" aria-label="Frame selection">
+          <button class="icon-button frame-button" type="button" title="${UI.hierarchy.frame.title}" aria-label="${UI.hierarchy.frame.aria}">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 5.6V2h3.6M10.4 2H14v3.6M14 10.4V14h-3.6M5.6 14H2v-3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg>
           </button>
         </header>
         <div class="hierarchy-tree" role="tree" tabindex="0"></div>
         <footer class="panel-foot">
           <span class="hierarchy-count"></span>
-          <span class="panel-hint">Click select · Double-click frame</span>
+          <span class="panel-hint">${UI.hierarchy.hint}</span>
         </footer>
       </section>`;
     this.tree = container.querySelector('.hierarchy-tree') as HTMLElement;
@@ -109,9 +112,9 @@ export class HierarchyPanel {
     if (children.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'tree-empty';
-      empty.innerHTML = '<div class="tree-empty-icon">◌</div><p>No objects yet.</p><span>Run a script to build your model.</span>';
+      empty.innerHTML = `<div class="tree-empty-icon">◌</div><p>${UI.hierarchy.empty.title}</p><span>${UI.hierarchy.empty.hint}</span>`;
       this.tree.append(empty);
-      this.countLabel.textContent = '0 objects';
+      this.countLabel.textContent = UI.hierarchy.count(0, 0);
       return;
     }
 
@@ -134,7 +137,7 @@ export class HierarchyPanel {
       row.setAttribute('role', 'treeitem');
       row.setAttribute('aria-selected', String(object === this.selected));
       row.style.setProperty('--depth', String(depth));
-      row.title = `${object.name || '(unnamed)'} · ${info.label}`;
+      row.title = `${object.name || UI.hierarchy.kind.unnamed} · ${info.label}`;
       if (object === this.selected) row.classList.add('is-selected');
 
       const caret = document.createElement('span');
@@ -157,7 +160,7 @@ export class HierarchyPanel {
 
       const label = document.createElement('span');
       label.className = 'tree-label';
-      label.textContent = object.name || '(unnamed)';
+      label.textContent = object.name || UI.hierarchy.kind.unnamed;
 
       row.append(caret, icon, label);
       row.addEventListener('click', () => this.options.onSelect(object));
@@ -169,6 +172,6 @@ export class HierarchyPanel {
       }
     };
     for (const child of children) appendRows(child, 0);
-    this.countLabel.textContent = bones > 0 ? `${total} objects · ${bones} bones` : `${total} objects`;
+    this.countLabel.textContent = UI.hierarchy.count(total, bones);
   }
 }

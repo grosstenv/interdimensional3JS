@@ -5,24 +5,14 @@ import { ScriptEditor } from './editor';
 import { HierarchyPanel } from './hierarchy';
 import { HistoryStack, captureScene, cloneObjectSubtree, cloneScene, type HistoryEntry } from './history';
 import { InspectorPanel } from './inspector';
+import { SettingsPanel, type ShadowQuality, type SettingsState } from './settings';
+import { UI } from './strings';
+import { ThemeController, type ThemeMode } from './theme';
 import { TimelinePanel } from './timeline';
 import { Topbar } from './topbar';
 import { Viewport, type CameraView, type TransformMode } from './viewport';
 
 const DEMO_SOURCE_NAME = 'rigged_robot.ts';
-
-const VIEW_LABELS: Record<CameraView, string> = {
-  perspective: 'Perspective',
-  front: 'Front',
-  side: 'Side',
-  top: 'Top',
-};
-
-const MODE_LABELS: Record<TransformMode, string> = {
-  translate: 'Move',
-  rotate: 'Rotate',
-  scale: 'Scale',
-};
 
 const MIME_TYPES: Record<ExportFormat, string> = {
   glb: 'model/gltf-binary',
@@ -61,7 +51,7 @@ interface ObjectClipboard {
 
 function errorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message || String(error) : String(error);
-  return raw.replace(/\n{3,}/g, '\n\n').trim() || 'Unknown build error.';
+  return raw.replace(/\n{3,}/g, '\n\n').trim() || UI.messages.buildFailedError;
 }
 
 function formatBytes(bytes: number): string {
@@ -80,7 +70,7 @@ function decodeBase64(data: string): ArrayBuffer {
 
 /**
  * Full studio application: script editor, live 3D viewport, hierarchy,
- * inspector, animation timeline, exports, shortcuts, and status feedback.
+ * inspector, animation timeline, exports, file import, settings, and status feedback.
  * Exposes its panels and methods so the agent bridge can drive the same instance.
  */
 export class StudioApp {
@@ -91,6 +81,8 @@ export class StudioApp {
   readonly inspector: InspectorPanel;
   readonly timeline: TimelinePanel;
   readonly topbar: Topbar;
+  readonly settings: SettingsPanel;
+  readonly theme = new ThemeController();
 
   private readonly container: HTMLElement;
   private readonly statusbar: HTMLElement;
@@ -100,10 +92,12 @@ export class StudioApp {
   private readonly selectionChip: HTMLElement;
   private readonly emptyOverlay: HTMLElement;
   private readonly toastStack: HTMLElement;
+  private readonly fileInput: HTMLInputElement;
   private readonly initialCode: string;
   private readonly initialSource: string;
   private sourceName: string;
   private currentView: CameraView = 'perspective';
+  private exportFormat: ExportFormat = 'glb';
   private lastGood: { code: string; source: string } | null = null;
   private selected: THREE.Object3D | null = null;
   private readonly history = new HistoryStack();
@@ -114,6 +108,7 @@ export class StudioApp {
 
   constructor(container: HTMLElement, options: StudioAppOptions = {}) {
     this.container = container;
+    this.theme.init();
     this.initialCode = options.initialCode ?? robotSource;
     this.initialSource = options.initialSource ?? DEMO_SOURCE_NAME;
     this.sourceName = this.initialSource;
@@ -122,15 +117,15 @@ export class StudioApp {
       <div class="studio-shell">
         <div id="topbar-host" class="topbar-host"></div>
         <main class="workspace">
-          <aside class="left-dock" aria-label="Builder script editor">
+          <aside class="left-dock" aria-label="${UI.app.aria.editor}">
             <div id="editor-host"></div>
           </aside>
-          <section class="viewport-dock" aria-label="3D viewport">
+          <section class="viewport-dock" aria-label="${UI.app.aria.viewport}">
             <div id="viewport-host" class="viewport-host"></div>
             <div class="viewport-hud viewport-hud--top">
               <span class="view-chip">
                 <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8 13.6 5v6L8 14.2 2.4 11V5L8 1.8Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M2.6 5.1 8 8.1l5.4-3M8 8.1v5.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
-                <span class="view-chip-label">Perspective</span>
+                <span class="view-chip-label">${UI.app.viewLabels.perspective}</span>
               </span>
               <span class="selection-chip" hidden></span>
             </div>
@@ -139,28 +134,30 @@ export class StudioApp {
                 <div class="viewport-empty-icon">
                   <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 2.6 20.4 7.3v9.4L12 21.4 3.6 16.7V7.3L12 2.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m3.9 7.5 8.1 4.7 8.1-4.7M12 12.2v8.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
                 </div>
-                <strong>Nothing on stage yet</strong>
-                <span>Fix the script error and run it again to build your model.</span>
+                <strong>${UI.app.empty.title}</strong>
+                <span>${UI.app.empty.hint}</span>
               </div>
             </div>
             <div class="viewport-hud viewport-hud--bottom">
-              <span class="hint-chip"><kbd>Drag</kbd> orbit <i>·</i> <kbd>Right-drag</kbd> pan <i>·</i> <kbd>Scroll</kbd> zoom <i>·</i> <kbd>Click</kbd> select</span>
+              <span class="hint-chip"><kbd>${UI.app.hint.drag}</kbd> ${UI.app.hint.orbit} <i>${UI.app.hint.dot}</i> <kbd>${UI.app.hint.pan}</kbd> ${UI.app.hint.panAction} <i>${UI.app.hint.dot}</i> <kbd>${UI.app.hint.zoom}</kbd> ${UI.app.hint.zoomAction} <i>${UI.app.hint.dot}</i> <kbd>${UI.app.hint.click}</kbd> ${UI.app.hint.select}</span>
             </div>
           </section>
-          <aside class="right-dock" aria-label="Scene panels">
+          <aside class="right-dock" aria-label="${UI.app.aria.scenePanels}">
             <div id="hierarchy-host"></div>
             <div id="inspector-host"></div>
             <div id="timeline-host"></div>
           </aside>
         </main>
         <footer class="statusbar" data-tone="busy" role="status" aria-live="polite">
-          <div class="status-message"><span class="status-dot"></span><span class="status-text">Initializing studio…</span></div>
+          <div class="status-message"><span class="status-dot"></span><span class="status-text">${UI.app.initialStatus}</span></div>
           <div class="status-right">
             <span class="status-selection"></span>
             <span class="status-sep" aria-hidden="true"></span>
-            <span class="status-engine">three r${THREE.REVISION}</span>
+            <span class="status-engine">${UI.app.enginePrefix}${THREE.REVISION}</span>
           </div>
         </footer>
+        <div id="settings-host"></div>
+        <input id="file-open-input" class="file-open-input" type="file" accept="${UI.app.fileAccept}" aria-label="${UI.app.fileInputAria}" hidden />
         <div class="toast-stack" aria-live="polite"></div>
       </div>`;
 
@@ -171,6 +168,7 @@ export class StudioApp {
     this.selectionChip = this.require('.selection-chip');
     this.emptyOverlay = this.require('.viewport-empty');
     this.toastStack = this.require('.toast-stack');
+    this.fileInput = this.require('#file-open-input');
 
     this.editor = new ScriptEditor(this.require('#editor-host'), {
       onRun: () => {
@@ -180,6 +178,7 @@ export class StudioApp {
     this.editor.setSourceName(this.sourceName);
 
     this.viewport = new Viewport(this.require('#viewport-host'));
+    this.viewport.applyTheme();
     this.hierarchy = new HierarchyPanel(this.require('#hierarchy-host'), {
       onSelect: (object) => this.handleUserSelect(object),
       onFrame: (object) => this.handleUserSelect(object, true),
@@ -193,23 +192,58 @@ export class StudioApp {
       },
     });
     this.timeline = new TimelinePanel(this.require('#timeline-host'));
-    this.topbar = new Topbar(this.require('#topbar-host'), {
-      onMode: (mode) => this.setMode(mode),
-      onView: (view) => this.setView(view),
+    const initialSettings: SettingsState = {
+      theme: this.theme.getMode(),
+      gridVisible: this.viewport.isGridVisible(),
+      axesVisible: this.viewport.isAxesVisible(),
+      wireframe: this.viewport.getWireframe(),
+      skeleton: this.viewport.isSkeletonVisible(),
+      fov: this.viewport.getFov(),
+      shadowQuality: this.viewport.getShadowQuality(),
+      exportFormat: this.exportFormat,
+    };
+    this.settings = new SettingsPanel(this.require('#settings-host'), initialSettings, {
+      onTheme: (mode) => {
+        this.setTheme(mode);
+      },
+      onGridVisible: (enabled) => this.setGridVisible(enabled),
+      onAxesVisible: (enabled) => this.setAxesVisible(enabled),
       onWireframe: (enabled) => this.setWireframe(enabled),
       onSkeleton: (enabled) => this.setSkeleton(enabled),
+      onFov: (value) => this.setFov(value),
+      onShadowQuality: (quality) => this.setShadowQuality(quality),
       onExport: (format) => {
         void this.handleExport(format);
       },
+      onExportFormat: (format) => this.setExportFormat(format),
+    });
+    this.topbar = new Topbar(this.require('#topbar-host'), {
+      onMode: (mode) => this.setMode(mode),
+      onView: (view) => this.setView(view),
       onUndo: () => {
         this.undo();
       },
       onRedo: () => {
         this.redo();
       },
+      onOpen: () => this.openFilePicker(),
+      onSettings: () => this.settings.toggle(),
       onReset: () => {
         void this.resetDemo();
       },
+    });
+
+    this.theme.onChange = (mode, resolved) => {
+      this.viewport.applyTheme();
+      this.settings.setTheme(mode);
+      const label = mode === 'auto' ? UI.messages.themeAuto(UI.settings.theme[resolved]) : UI.messages.theme(UI.settings.theme[mode]);
+      this.setStatus(label, 'info');
+    };
+
+    this.fileInput.addEventListener('change', () => {
+      const file = this.fileInput.files?.[0];
+      this.fileInput.value = '';
+      if (file) void this.openFile(file);
     });
 
     this.viewport.onPick = (object) => this.handleUserSelect(object);
@@ -233,8 +267,6 @@ export class StudioApp {
     this.topbar.setSource(this.initialSource);
     this.topbar.setMode('translate');
     this.topbar.setView('perspective');
-    this.topbar.setWireframe(false);
-    this.topbar.setSkeleton(true);
     this.topbar.setHistory(false, false);
     this.updateEmptyState();
     return this.runScript();
@@ -250,7 +282,7 @@ export class StudioApp {
     sourceName: string = this.sourceName,
   ): Promise<RunResult> {
     if (this.running) {
-      return { ok: false, durationMs: 0, error: 'A build is already running.', outcome: 'scene-kept' };
+      return { ok: false, durationMs: 0, error: UI.messages.buildBusy, outcome: 'scene-kept' };
     }
     if (code !== this.editor.getCode() || sourceName !== this.sourceName) {
       this.editor.setCode(code);
@@ -259,8 +291,8 @@ export class StudioApp {
     }
 
     this.running = true;
-    this.editor.setStatus('running', 'Building…');
-    this.setStatus('Building scene from script…', 'busy');
+    this.editor.setStatus('running', UI.editor.status.building);
+    this.setStatus(UI.messages.building, 'busy');
     const revisionBefore = this.studio.revision;
     const started = performance.now();
 
@@ -269,9 +301,15 @@ export class StudioApp {
       const durationMs = Math.round(performance.now() - started);
       this.lastGood = { code, source: sourceName };
       const scene = this.studio.describe();
-      this.editor.setStatus('ok', `Built in ${durationMs} ms`);
+      this.editor.setStatus('ok', UI.editor.status.built(durationMs));
       this.setStatus(
-        `Built ${sourceName} in ${durationMs} ms — ${scene.stats.triangles.toLocaleString('en-US')} triangles, ${scene.stats.bones} bones, ${scene.clips.length} clip${scene.clips.length === 1 ? '' : 's'}.`,
+        UI.messages.built(
+          sourceName,
+          durationMs,
+          scene.stats.triangles,
+          scene.stats.bones,
+          scene.clips.length,
+        ),
         'ready',
       );
       this.pushHistory();
@@ -297,23 +335,23 @@ export class StudioApp {
 
       const suffix =
         outcome === 'rolled-back'
-          ? '\n\nShowing the last good build. Fix the error and run again.'
+          ? UI.editor.status.errorSuffixRolledBack
           : outcome === 'scene-kept'
-            ? '\n\nThe current scene was left untouched.'
+            ? UI.editor.status.errorSuffixSceneKept
             : '';
       const label =
         outcome === 'rolled-back'
-          ? 'Build failed · rolled back'
+          ? UI.editor.status.failedRolledBack
           : outcome === 'scene-kept'
-            ? 'Build failed · scene kept'
-            : 'Build failed';
+            ? UI.editor.status.failedSceneKept
+            : UI.editor.status.failed;
       this.editor.setStatus('error', label, `${errorText}${suffix}`);
       this.setStatus(
         outcome === 'rolled-back'
-          ? 'Build failed — restored the last good model.'
+          ? UI.messages.buildFailedRolledBack
           : outcome === 'scene-kept'
-            ? 'Build failed — the current scene was left untouched.'
-            : 'Build failed — the scene was cleared.',
+            ? UI.messages.buildFailedSceneKept
+            : UI.messages.buildFailedCleared,
         'error',
       );
       this.updateEmptyState();
@@ -326,7 +364,7 @@ export class StudioApp {
   /** Restores the built-in Spark demo and frames it in perspective view. */
   async resetDemo(): Promise<RunResult> {
     if (this.running) {
-      return { ok: false, durationMs: 0, error: 'A build is already running.', outcome: 'scene-kept' };
+      return { ok: false, durationMs: 0, error: UI.messages.buildBusy, outcome: 'scene-kept' };
     }
     this.editor.setCode(this.initialCode);
     this.sourceName = this.initialSource;
@@ -335,7 +373,7 @@ export class StudioApp {
     if (result.ok) {
       this.topbar.setView('perspective');
       this.setView('perspective', false);
-      this.showToast('Restored the built-in Spark demo.', 'info');
+      this.showToast(UI.messages.demoRestored, 'info');
     }
     return result;
   }
@@ -346,7 +384,7 @@ export class StudioApp {
    */
   async exportCurrent(format: ExportFormat, options: ExportRequestOptions = {}): Promise<SceneExport> {
     const scene = this.studio.describe();
-    if (scene.stats.objects === 0) throw new Error('Nothing to export: the scene is empty.');
+    if (scene.stats.objects === 0) throw new Error(UI.messages.exportEmpty);
     const base =
       (this.studio.sourceName || 'model')
         .replace(/\.[^.]+$/, '')
@@ -376,7 +414,7 @@ export class StudioApp {
     if (this.running) return false;
     const entry = this.history.undo();
     if (!entry) return false;
-    this.restoreHistoryEntry(entry, 'Undid last change.');
+    this.restoreHistoryEntry(entry, UI.messages.undo);
     return true;
   }
 
@@ -385,8 +423,30 @@ export class StudioApp {
     if (this.running) return false;
     const entry = this.history.redo();
     if (!entry) return false;
-    this.restoreHistoryEntry(entry, 'Redid last change.');
+    this.restoreHistoryEntry(entry, UI.messages.redo);
     return true;
+  }
+
+  /** Opens the hidden file picker used by the Open button and Ctrl/Cmd+O. */
+  openFilePicker(): void {
+    this.fileInput.value = '';
+    this.fileInput.click();
+  }
+
+  /** Opens a user-selected script or 3D model file. */
+  async openFile(file: File): Promise<void> {
+    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (extension === 'ts' || extension === 'js') {
+      await this.openScriptFile(file);
+      return;
+    }
+    if (extension === 'glb' || extension === 'gltf' || extension === 'obj') {
+      await this.importModelFile(file, extension);
+      return;
+    }
+    const message = UI.messages.unsupportedFile(file.name);
+    this.setStatus(message, 'error');
+    this.showToast(message, 'error');
   }
 
   /** Unbinds listeners and releases the WebGL context. */
@@ -394,11 +454,72 @@ export class StudioApp {
     if (this.disposed) return;
     this.disposed = true;
     this.history.clear();
+    this.theme.dispose();
+    this.settings.destroy();
     window.removeEventListener('keydown', this.handleKeyDown);
     this.studio.onChange = undefined;
     this.editor.destroy();
     this.viewport.dispose();
     this.container.replaceChildren();
+  }
+
+  private async openScriptFile(file: File): Promise<void> {
+    if (this.running) {
+      this.setStatus(UI.messages.buildBusy, 'error');
+      return;
+    }
+    this.setStatus(UI.messages.openingFile(file.name), 'busy');
+    try {
+      const code = await file.text();
+      const result = await this.runScript(code, file.name);
+      if (result.ok) {
+        this.showToast(UI.messages.openedToast(file.name), 'success');
+      }
+    } catch (error) {
+      const message = errorMessage(error);
+      this.setStatus(message, 'error');
+      this.showToast(message, 'error');
+    }
+  }
+
+  private async importModelFile(file: File, extension: string): Promise<void> {
+    this.setStatus(UI.messages.openingFile(file.name), 'busy');
+    try {
+      let object: THREE.Object3D;
+      let clips: THREE.AnimationClip[] = [];
+      if (extension === 'obj') {
+        const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
+        object = new OBJLoader().parse(await file.text());
+      } else {
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const loader = new GLTFLoader();
+        const data = extension === 'gltf' ? await file.text() : await file.arrayBuffer();
+        const gltf = await loader.parseAsync(data, '');
+        object = gltf.scene;
+        clips = gltf.animations;
+      }
+      const baseName = file.name.replace(/\.[^.]+$/, '') || file.name;
+      if (!object.name || /^(Scene|Group|Object3D)$/.test(object.name)) object.name = baseName;
+      object.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+        }
+      });
+      this.studio.importAsset(object, clips, file.name);
+      this.pushHistory();
+      const scene = this.studio.describe();
+      this.setStatus(
+        UI.messages.imported(file.name, scene.stats.objects, scene.stats.triangles, scene.clips.length),
+        'ready',
+      );
+      this.showToast(UI.messages.importedToast(file.name), 'success');
+    } catch (error) {
+      const message = UI.messages.importFailed(errorMessage(error));
+      this.setStatus(message, 'error');
+      this.showToast(message, 'error');
+    }
   }
 
   private require<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -421,7 +542,7 @@ export class StudioApp {
       bones: scene.stats.bones,
       clips: scene.clips.length,
     });
-    this.topbar.setCanExport(scene.stats.objects > 0);
+    this.settings.setCanExport(scene.stats.objects > 0);
     this.updateEmptyState();
   }
 
@@ -434,6 +555,7 @@ export class StudioApp {
     const entry: HistoryEntry = {
       code: this.editor.getCode(),
       sourceName: this.sourceName,
+      sceneSource: this.studio.sourceName,
       scene: captureScene(this.studio.root, this.studio.clips),
     };
     this.history.push(entry);
@@ -449,7 +571,7 @@ export class StudioApp {
     this.sourceName = entry.sourceName;
     this.editor.setSourceName(entry.sourceName);
     this.lastGood = { code: entry.code, source: entry.sourceName };
-    this.studio.sourceName = entry.sourceName;
+    this.studio.sourceName = entry.sceneSource ?? entry.sourceName;
     const scene = cloneScene(entry.scene);
     this.studio.setContent(scene.root, scene.clips);
     this.syncHistoryControls();
@@ -471,7 +593,7 @@ export class StudioApp {
     const parent = this.selected.parent && this.isInAsset(this.selected.parent) ? this.selected.parent : null;
     this.clipboard = { object: cloneObjectSubtree(this.selected, true), parent };
     const name = this.selected.name || this.selected.type;
-    this.setStatus(`Copied ${name}.`, 'info');
+    this.setStatus(UI.messages.copied(name), 'info');
   }
 
   private pasteClipboard(): void {
@@ -485,7 +607,7 @@ export class StudioApp {
     this.studio.notifyChange();
     this.selectObject(clone);
     this.pushHistory();
-    this.setStatus(`Pasted ${clone.name}.`, 'info');
+    this.setStatus(UI.messages.pasted(clone.name), 'info');
   }
 
   private deleteSelection(): void {
@@ -497,7 +619,7 @@ export class StudioApp {
     parent.remove(target);
     this.studio.notifyChange();
     this.pushHistory();
-    this.setStatus(`Deleted ${name}.`, 'info');
+    this.setStatus(UI.messages.deleted(name), 'info');
   }
 
   private isInAsset(object: THREE.Object3D): boolean {
@@ -518,9 +640,9 @@ export class StudioApp {
     if (target) {
       const name = target.name || target.type;
       this.selectionChip.textContent = name;
-      this.selectionChip.title = `Selected: ${name}`;
+      this.selectionChip.title = UI.messages.selectionChipTitle(name);
       this.selectionChip.hidden = false;
-      this.statusSelection.textContent = `Selected · ${name}`;
+      this.statusSelection.textContent = UI.messages.selectionStatus(name);
       if (options.frame) this.viewport.frameObject(target);
     } else {
       this.selectionChip.hidden = true;
@@ -533,32 +655,32 @@ export class StudioApp {
   private handleUserSelect(object: THREE.Object3D | null, frame = false): void {
     this.selectObject(object, { frame });
     if (!object) {
-      this.setStatus('Selection cleared.', 'info');
+      this.setStatus(UI.messages.selectionCleared, 'info');
       return;
     }
     const name = object.name || object.type;
     if (frame) {
-      this.setStatus(`Framed ${name}.`, 'info');
+      this.setStatus(UI.messages.framed(name), 'info');
     } else {
       const skinned = Boolean((object as THREE.SkinnedMesh).isSkinnedMesh);
       const kind = skinned
-        ? 'Skinned mesh'
+        ? UI.messages.kinds.skinned
         : (object as THREE.Mesh).isMesh
-          ? 'Mesh'
+          ? UI.messages.kinds.mesh
           : (object as THREE.Bone).isBone
-            ? 'Bone'
+            ? UI.messages.kinds.bone
             : object.type;
-      this.setStatus(`Selected ${name} · ${kind}.`, 'info');
+      this.setStatus(UI.messages.selected(name, kind), 'info');
     }
   }
 
   private frameSelection(): void {
     if (this.selected) {
       this.viewport.frameObject(this.selected);
-      this.setStatus(`Framed ${this.selected.name || 'selection'}.`, 'info');
+      this.setStatus(UI.messages.framed(this.selected.name || 'selection'), 'info');
     } else {
       this.viewport.frameAll();
-      this.setStatus('Framed the whole scene.', 'info');
+      this.setStatus(UI.messages.framedScene, 'info');
     }
   }
 
@@ -566,7 +688,7 @@ export class StudioApp {
     this.viewport.setMode(mode);
     this.topbar.setMode(mode);
     this.ensureGizmoSelection();
-    this.setStatus(`${MODE_LABELS[mode]} tool active.`, 'info');
+    this.setStatus(UI.messages.modeActive(UI.app.modeLabels[mode]), 'info');
   }
 
   /** Ensures a transform tool has something selected so its gizmo is visible. */
@@ -579,42 +701,77 @@ export class StudioApp {
 
   private setView(view: CameraView, announce = true): void {
     this.currentView = view;
-    this.viewChipLabel.textContent = VIEW_LABELS[view];
+    this.viewChipLabel.textContent = UI.app.viewLabels[view];
     this.viewport.setView(view);
     this.topbar.setView(view);
-    if (announce) this.setStatus(`Camera: ${VIEW_LABELS[view]} view.`, 'info');
+    if (announce) this.setStatus(UI.messages.viewChanged(UI.app.viewLabels[view]), 'info');
+  }
+
+  private setTheme(mode: ThemeMode): void {
+    this.theme.setMode(mode);
+    this.settings.setTheme(this.theme.getMode());
+  }
+
+  private setGridVisible(enabled: boolean): void {
+    this.viewport.setGridVisible(enabled);
+    this.settings.setState({ ...this.settings.getState(), gridVisible: enabled });
+    this.setStatus(UI.messages.grid(enabled), 'info');
+  }
+
+  private setAxesVisible(enabled: boolean): void {
+    this.viewport.setAxesVisible(enabled);
+    this.settings.setState({ ...this.settings.getState(), axesVisible: enabled });
+    this.setStatus(UI.messages.axes(enabled), 'info');
   }
 
   private setWireframe(enabled: boolean): void {
     this.viewport.setWireframe(enabled);
-    this.topbar.setWireframe(enabled);
-    this.setStatus(`Wireframe ${enabled ? 'enabled' : 'disabled'}.`, 'info');
+    this.settings.setState({ ...this.settings.getState(), wireframe: enabled });
+    this.setStatus(UI.messages.wireframe(enabled), 'info');
   }
 
   private setSkeleton(enabled: boolean): void {
     this.viewport.setShowSkeleton(enabled);
-    this.topbar.setSkeleton(enabled);
-    this.setStatus(`Skeleton overlay ${enabled ? 'shown' : 'hidden'}.`, 'info');
+    this.settings.setState({ ...this.settings.getState(), skeleton: enabled });
+    this.setStatus(UI.messages.skeleton(enabled), 'info');
+  }
+
+  private setFov(value: number): void {
+    this.viewport.setFov(value);
+    this.settings.setState({ ...this.settings.getState(), fov: Math.round(this.viewport.getFov()) });
+    this.setStatus(UI.messages.fov(Math.round(this.viewport.getFov())), 'info');
+  }
+
+  private setShadowQuality(quality: ShadowQuality): void {
+    this.viewport.setShadowQuality(quality);
+    this.settings.setState({ ...this.settings.getState(), shadowQuality: quality });
+    this.setStatus(UI.messages.shadowQuality(UI.settings.camera.shadow[quality]), 'info');
+  }
+
+  private setExportFormat(format: ExportFormat): void {
+    this.exportFormat = format;
+    this.settings.setState({ ...this.settings.getState(), exportFormat: format });
+    this.setStatus(UI.messages.exportPreset(UI.settings.export[format]), 'info');
   }
 
   private async handleExport(format: ExportFormat): Promise<void> {
     if (this.exportBusy) return;
     this.exportBusy = format;
-    this.topbar.setBusy(format);
-    this.setStatus(`Exporting ${format.toUpperCase()}…`, 'busy');
+    this.settings.setBusy(format);
+    this.setStatus(UI.messages.exporting(format), 'busy');
     try {
       const result = await this.exportCurrent(format, { download: true });
       const size = formatBytes(result.bytes);
-      const clipNote = result.clipNames.length > 0 ? ` · clips: ${result.clipNames.join(', ')}` : '';
-      this.setStatus(`Exported ${result.filename} (${size})${clipNote}.`, 'ready');
-      this.showToast(`Exported ${result.filename} · ${size}`, 'success');
+      const clipNote = UI.messages.exportedClipNote(result.clipNames);
+      this.setStatus(UI.messages.exported(result.filename, size, clipNote), 'ready');
+      this.showToast(UI.messages.exportedToast(result.filename, size), 'success');
     } catch (error) {
       const message = errorMessage(error);
-      this.setStatus(`Export failed: ${message}`, 'error');
-      this.showToast(`Export failed: ${message}`, 'error');
+      this.setStatus(UI.messages.exportFailed(message), 'error');
+      this.showToast(UI.messages.exportFailed(message), 'error');
     } finally {
       this.exportBusy = null;
-      this.topbar.setBusy(null);
+      this.settings.setBusy(null);
     }
   }
 
@@ -666,6 +823,14 @@ export class StudioApp {
       void this.runScript();
       return;
     }
+
+    if (mod && !event.altKey && key === 'o') {
+      event.preventDefault();
+      this.openFilePicker();
+      return;
+    }
+
+    if (this.settings.isOpen()) return;
 
     // Let CodeMirror and form fields handle their own native undo/redo/copy/paste.
     if (typing) return;

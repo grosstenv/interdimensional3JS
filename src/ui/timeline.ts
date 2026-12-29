@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { UI } from './strings';
 
 const ICON_PLAY =
   '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.2 2.4v11.2L13.4 8 4.2 2.4Z" fill="currentColor"/></svg>';
@@ -39,41 +40,42 @@ export class TimelinePanel {
       <section class="timeline-panel">
         <header class="panel-head timeline-head">
           <div class="panel-title-block">
-            <span class="panel-eyebrow">Playback</span>
-            <h2 class="panel-title">Timeline</h2>
+            <span class="panel-eyebrow">${UI.timeline.eyebrow}</span>
+            <h2 class="panel-title">${UI.timeline.title}</h2>
           </div>
-          <span class="clip-badge">0 clips</span>
+          <span class="clip-badge">${UI.timeline.clips(0)}</span>
         </header>
         <div class="timeline-body">
           <div class="transport-row">
-            <button class="transport-button play-button" type="button" title="Play (Space)" aria-label="Play">${ICON_PLAY}</button>
-            <button class="transport-button rewind-button" type="button" title="Restart clip" aria-label="Restart clip">${ICON_REWIND}</button>
-            <select class="clip-select" aria-label="Animation clip"></select>
+            <button class="transport-button play-button" type="button" title="${UI.timeline.play.title('Space')}" aria-label="${UI.timeline.play.aria}">${ICON_PLAY}</button>
+            <button class="transport-button rewind-button" type="button" title="${UI.timeline.restart.title}" aria-label="${UI.timeline.restart.aria}">${ICON_REWIND}</button>
+            <select class="clip-select" aria-label="${UI.timeline.clipAria}"></select>
             <div class="time-readout"><span class="time-current">0.00</span><span class="time-total">/ 0.00s</span></div>
           </div>
-          <input class="timeline-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Timeline position" />
+          <input class="timeline-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="${UI.timeline.scrubAria}" />
           <div class="timeline-options">
             <label class="option-field">
-              <span>Speed</span>
-              <select class="speed-select" aria-label="Playback speed">
-                <option value="0.25">0.25×</option>
-                <option value="0.5">0.5×</option>
-                <option value="1" selected>1×</option>
-                <option value="1.5">1.5×</option>
-                <option value="2">2×</option>
+              <span>${UI.timeline.options.speed}</span>
+              <select class="speed-select" aria-label="${UI.timeline.options.speedAria}">
+                ${UI.timeline.options.speeds
+                  .map(
+                    (speed) =>
+                      `<option value="${speed.value}"${speed.value === '1' ? ' selected' : ''}>${speed.label}</option>`,
+                  )
+                  .join('')}
               </select>
             </label>
             <label class="toggle-field">
               <input class="loop-toggle" type="checkbox" checked />
               <span class="toggle-ui"></span>
-              <span>Loop</span>
+              <span>${UI.timeline.options.loop}</span>
             </label>
             <span class="track-count"></span>
           </div>
         </div>
         <div class="timeline-empty" hidden>
-          <p>No animation clips</p>
-          <span>Add anim.clip(...) in your script to animate bones.</span>
+          <p>${UI.timeline.empty.title}</p>
+          <span>${UI.timeline.empty.hint}</span>
         </div>
       </section>`;
     this.root = container.querySelector('.timeline-panel') as HTMLElement;
@@ -120,7 +122,7 @@ export class TimelinePanel {
     this.resumeAfterScrub = false;
 
     this.clipSelect.replaceChildren();
-    this.badge.textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'}`;
+    this.badge.textContent = UI.timeline.clips(clips.length);
     if (!root || clips.length === 0) {
       this.body.hidden = true;
       this.empty.hidden = false;
@@ -245,7 +247,7 @@ export class TimelinePanel {
     this.scrub.max = String(Math.max(clip.duration - 0.001, 0));
     this.scrub.step = '0.001';
     this.totalTime.textContent = `/ ${clip.duration.toFixed(2)}s`;
-    this.trackCount.textContent = `${clip.tracks.length} track${clip.tracks.length === 1 ? '' : 's'}`;
+    this.trackCount.textContent = UI.timeline.tracks(clip.tracks.length);
     this.clipSelect.disabled = this.clips.length < 2;
     this.syncTimeUI();
     this.updateTransport();
@@ -305,9 +307,10 @@ export class TimelinePanel {
 
   private updateTransport(): void {
     this.playButton.innerHTML = this.playing ? ICON_PAUSE : ICON_PLAY;
-    const label = this.playing ? 'Pause (Space)' : 'Play (Space)';
+    const label = this.playing ? UI.timeline.pause.title('Space') : UI.timeline.play.title('Space');
+    const aria = this.playing ? UI.timeline.pause.aria : UI.timeline.play.aria;
     this.playButton.title = label;
-    this.playButton.setAttribute('aria-label', label);
+    this.playButton.setAttribute('aria-label', aria);
     this.playButton.classList.toggle('is-playing', this.playing);
   }
 }

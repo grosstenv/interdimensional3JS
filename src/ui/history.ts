@@ -9,6 +9,8 @@ export interface SceneSnapshot {
 export interface HistoryEntry {
   code: string;
   sourceName: string;
+  /** Studio source label at snapshot time (can differ after model imports). */
+  sceneSource?: string;
   scene: SceneSnapshot;
 }
 

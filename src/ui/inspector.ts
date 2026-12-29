@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { UI } from './strings';
 
 export interface InspectorOptions {
   onEdited?: (object: THREE.Object3D) => void;
@@ -20,11 +21,11 @@ function format(value: number, precision: number, suffix = ''): string {
 }
 
 function typeLabel(object: THREE.Object3D): string {
-  if ((object as THREE.SkinnedMesh).isSkinnedMesh) return 'Skinned Mesh';
-  if ((object as THREE.Mesh).isMesh) return 'Mesh';
-  if ((object as THREE.Bone).isBone) return 'Bone';
+  if ((object as THREE.SkinnedMesh).isSkinnedMesh) return UI.inspector.types.skinned;
+  if ((object as THREE.Mesh).isMesh) return UI.inspector.types.mesh;
+  if ((object as THREE.Bone).isBone) return UI.inspector.types.bone;
   if ((object as THREE.Light).isLight) return object.type.replace(/([a-z])([A-Z])/g, '$1 $2');
-  if ((object as THREE.Group).isGroup) return 'Group';
+  if ((object as THREE.Group).isGroup) return UI.inspector.types.group;
   return object.type;
 }
 
@@ -48,8 +49,8 @@ export class InspectorPanel {
       <section class="inspector-panel">
         <header class="panel-head">
           <div class="panel-title-block">
-            <span class="panel-eyebrow">Properties</span>
-            <h2 class="panel-title">Inspector</h2>
+            <span class="panel-eyebrow">${UI.inspector.eyebrow}</span>
+            <h2 class="panel-title">${UI.inspector.title}</h2>
           </div>
         </header>
         <div class="inspector-body"></div>
@@ -63,7 +64,7 @@ export class InspectorPanel {
     this.body.replaceChildren();
     if (!object) {
       const empty = h('div', 'inspector-empty');
-      empty.innerHTML = '<div class="empty-glyph">◎</div><p>Nothing selected</p><span>Pick an object in the viewport or hierarchy to edit its transform and PBR properties.</span>';
+      empty.innerHTML = `<div class="empty-glyph">${UI.inspector.empty.glyph}</div><p>${UI.inspector.empty.title}</p><span>${UI.inspector.empty.hint}</span>`;
       this.body.append(empty);
       return;
     }
@@ -93,7 +94,7 @@ export class InspectorPanel {
     const summary = h('div', 'object-summary');
     const badge = h('span', `object-glyph object-glyph--${info.kind}`, info.text);
     const text = h('div', 'object-summary-text');
-    const name = h('div', 'object-name', object.name || '(unnamed)');
+    const name = h('div', 'object-name', object.name || UI.inspector.summary.unnamed);
     name.title = object.name;
     const meta = h('div', 'object-meta');
     const type = h('span', 'type-badge', typeLabel(object));
@@ -103,14 +104,14 @@ export class InspectorPanel {
     if (mesh.isMesh) {
       const position = mesh.geometry.getAttribute('position');
       const triangles = mesh.geometry.index ? mesh.geometry.index.count / 3 : (position?.count ?? 0) / 3;
-      stats.push(`${Math.round(triangles).toLocaleString('en-US')} tris`);
+      stats.push(UI.inspector.summary.tris(Math.round(triangles)));
       if ((object as THREE.SkinnedMesh).isSkinnedMesh) {
-        stats.push(`${(object as THREE.SkinnedMesh).skeleton.bones.length} bones`);
+        stats.push(UI.inspector.summary.bones((object as THREE.SkinnedMesh).skeleton.bones.length));
       }
     } else if ((object as THREE.Bone).isBone) {
-      stats.push(object.parent ? `child of ${object.parent.name}` : 'skeleton root');
+      stats.push(object.parent ? UI.inspector.summary.childOf(object.parent.name) : UI.inspector.summary.skeletonRoot);
     } else if ((object as THREE.Group).isGroup) {
-      stats.push(`${object.children.length} children`);
+      stats.push(UI.inspector.summary.children(object.children.length));
     }
     if (stats.length > 0) meta.append(h('span', 'summary-stats', stats.join(' · ')));
     text.append(name, meta);
@@ -122,12 +123,12 @@ export class InspectorPanel {
         h(
           'div',
           'object-note',
-          'Skinned mesh — its transform is driven by the skeleton. Select a bone in the Hierarchy to pose it, or switch clips in the Timeline.',
+          UI.inspector.summary.skinnedNote,
         ),
       );
     } else if ((object as THREE.Bone).isBone) {
       this.body.append(
-        h('div', 'object-note object-note--subtle', 'Bone transforms are local to the parent joint. An active clip overrides them while playing.'),
+        h('div', 'object-note object-note--subtle', UI.inspector.summary.boneNote),
       );
     }
   }
@@ -143,7 +144,10 @@ export class InspectorPanel {
   }
 
   private buildTransform(object: THREE.Object3D): void {
-    const section = this.addSection('Transform', (object as THREE.Bone).isBone ? 'local' : 'world');
+    const section = this.addSection(
+      UI.inspector.sections.transform,
+      (object as THREE.Bone).isBone ? UI.inspector.sections.local : UI.inspector.sections.world,
+    );
 
     const inputs: Record<'position' | 'rotation' | 'scale', HTMLInputElement[]> = {
       position: [],
@@ -192,9 +196,9 @@ export class InspectorPanel {
       section.append(row);
     };
 
-    addRow('Position', 'position', 0.05);
-    addRow('Rotation', 'rotation', 1);
-    addRow('Scale', 'scale', 0.01);
+    addRow(UI.inspector.labels.position, 'position', 0.05);
+    addRow(UI.inspector.labels.rotation, 'rotation', 1);
+    addRow(UI.inspector.labels.scale, 'scale', 0.01);
 
     const sync = (): void => {
       axes.forEach((axis, index) => {
@@ -280,13 +284,13 @@ export class InspectorPanel {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     if (materials.length === 0) return;
     let slot = 0;
-    const section = this.addSection('Material');
+    const section = this.addSection(UI.inspector.sections.material);
     const fields = h('div', 'material-fields');
     section.append(fields);
 
     if (materials.length > 1) {
       const row = h('div', 'prop-row');
-      row.append(h('span', 'prop-label', 'Slot'));
+      row.append(h('span', 'prop-label', UI.inspector.labels.slot));
       const select = h('select', 'select-input');
       materials.forEach((item, index) => {
         const option = h('option', undefined, `${index} · ${item.name || item.type}`);
@@ -311,7 +315,7 @@ export class InspectorPanel {
       fields.append(nameRow);
 
       if (!('color' in material) || !('roughness' in material) || !('metalness' in material)) {
-        fields.append(h('p', 'prop-empty', 'This material type has no editable PBR controls.'));
+        fields.append(h('p', 'prop-empty', UI.inspector.material.noControls));
         return;
       }
 
@@ -320,7 +324,7 @@ export class InspectorPanel {
       };
       fields.append(
         this.colorRow(
-          'Base Color',
+          UI.inspector.labels.baseColor,
           standard.color,
           () => {
             material.needsUpdate = true;
@@ -330,7 +334,7 @@ export class InspectorPanel {
       );
       fields.append(
         this.rangeRow(
-          'Metalness',
+          UI.inspector.labels.metalness,
           standard.metalness,
           0,
           1,
@@ -343,7 +347,7 @@ export class InspectorPanel {
       );
       fields.append(
         this.rangeRow(
-          'Roughness',
+          UI.inspector.labels.roughness,
           standard.roughness,
           0,
           1,
@@ -358,7 +362,7 @@ export class InspectorPanel {
       if (standard.emissive && (standard.emissive.getHex() !== 0 || standard.emissiveIntensity > 0)) {
         fields.append(
           this.colorRow(
-            'Emission',
+            UI.inspector.labels.emission,
             standard.emissive,
             () => {
               material.needsUpdate = true;
@@ -368,7 +372,7 @@ export class InspectorPanel {
         );
         fields.append(
           this.rangeRow(
-            'Glow',
+            UI.inspector.labels.glow,
             standard.emissiveIntensity,
             0,
             5,
@@ -383,7 +387,7 @@ export class InspectorPanel {
       if (material.transparent || material.opacity < 1) {
         fields.append(
           this.rangeRow(
-            'Opacity',
+            UI.inspector.labels.opacity,
             material.opacity,
             0,
             1,
@@ -400,13 +404,13 @@ export class InspectorPanel {
   }
 
   private buildLight(light: THREE.Light): void {
-    const section = this.addSection('Light');
+    const section = this.addSection(UI.inspector.sections.light);
     const commit = (): void => {
       this.options.onEditCommit?.(light);
     };
     section.append(
       this.colorRow(
-        'Color',
+        UI.inspector.labels.color,
         light.color,
         () => {
           /* color is applied live */
@@ -416,7 +420,7 @@ export class InspectorPanel {
     );
     section.append(
       this.rangeRow(
-        'Intensity',
+        UI.inspector.labels.intensity,
         light.intensity,
         0,
         10,

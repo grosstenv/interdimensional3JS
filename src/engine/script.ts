@@ -1,4 +1,5 @@
 import { transform } from 'sucrase';
+import { UI } from '../ui/strings';
 import type { StudioContext } from './studio';
 
 export interface PreparedScript {
@@ -11,7 +12,8 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as
 
 function safeSourceName(name: string): string {
   const clean = name.replace(/[^\w./-]+/g, '_').slice(0, 120);
-  return clean.endsWith('.ts') ? clean : `${clean || 'builder'}.ts`;
+  if (clean.endsWith('.ts') || clean.endsWith('.js') || clean.endsWith('.mjs')) return clean;
+  return `${clean || 'builder'}.ts`;
 }
 
 /**
@@ -27,7 +29,7 @@ export function prepareScript(code: string, sourceName = 'builder.ts'): Prepared
       filePath: name,
     }).code;
   } catch (error) {
-    throw new Error(`Compile error in ${name}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(UI.errors.compilePrefix(name) + (error instanceof Error ? error.message : String(error)));
   }
 
   return {
@@ -37,19 +39,19 @@ export function prepareScript(code: string, sourceName = 'builder.ts'): Prepared
       try {
         fn = new AsyncFunction('__ctx', 'module', 'exports', `${js}\n//# sourceURL=${name}`);
       } catch (error) {
-        throw new Error(`Compile error in ${name}: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(UI.errors.compilePrefix(name) + (error instanceof Error ? error.message : String(error)));
       }
       try {
         await fn(context, module, module.exports);
         const builder = module.exports.default;
         if (typeof builder !== 'function') {
-          throw new Error('Builder script must `export default async function (ctx) { ... }`.');
+          throw new Error(UI.errors.builderMustExport);
         }
         return await builder(context);
       } catch (error) {
         let message = error instanceof Error ? error.message : String(error);
         if (message.includes('require is not defined')) {
-          message += ' (builder scripts cannot import runtime modules; use the injected studio, THREE, geo, mat, csg, rig, anim)';
+          message += UI.errors.requireHint;
         }
         const wrapped = new Error(message);
         if (error instanceof Error && error.stack) wrapped.stack = error.stack;

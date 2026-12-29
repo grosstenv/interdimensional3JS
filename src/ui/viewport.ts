@@ -15,6 +15,12 @@ const VIEW_DIRECTIONS: Record<CameraView, THREE.Vector3> = {
 
 const BACKGROUND = 0x14171d;
 const ACCENT = 0x5aa9ff;
+const GRID_DIVISIONS = 24;
+const SHADOW_SIZES: Record<'low' | 'medium' | 'high', number> = {
+  low: 512,
+  medium: 1024,
+  high: 2048,
+};
 
 /** Blender-style WebGL viewport: preview lighting, orbit camera, pick, gizmos, helpers, captures. */
 export class Viewport {
@@ -33,6 +39,7 @@ export class Viewport {
   private readonly gizmo: THREE.Object3D;
   private readonly helpers = new THREE.Group();
   private readonly grid: THREE.GridHelper;
+  private readonly axes: THREE.AxesHelper;
   private readonly ground: THREE.Mesh;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly fillLight: THREE.DirectionalLight;
@@ -48,6 +55,9 @@ export class Viewport {
   private selected: THREE.Object3D | null = null;
   private wireframe = false;
   private showSkeleton = true;
+  private showGrid = true;
+  private showAxes = false;
+  private shadowQuality: 'low' | 'medium' | 'high' = 'high';
   private pointerDown: { x: number; y: number; button: number } | null = null;
   private transformStart: { position: THREE.Vector3; quaternion: THREE.Quaternion; scale: THREE.Vector3 } | null = null;
   private disposed = false;
@@ -95,13 +105,22 @@ export class Viewport {
     this.helpers.name = 'ViewportHelpers';
     this.scene.add(this.helpers);
 
-    this.grid = new THREE.GridHelper(24, 24, 0x3d4758, 0x232a35);
+    this.grid = new THREE.GridHelper(24, GRID_DIVISIONS, 0x3d4758, 0x232a35);
     const gridMaterial = this.grid.material as THREE.Material;
     gridMaterial.transparent = true;
     gridMaterial.opacity = 0.6;
     gridMaterial.depthWrite = false;
     this.grid.position.y = 0.001;
     this.scene.add(this.grid);
+
+    this.axes = new THREE.AxesHelper(1.6);
+    this.axes.renderOrder = 10;
+    this.axes.visible = this.showAxes;
+    const axesMaterial = this.axes.material as THREE.LineBasicMaterial;
+    axesMaterial.transparent = true;
+    axesMaterial.opacity = 0.85;
+    axesMaterial.depthTest = false;
+    this.helpers.add(this.axes);
 
     this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(80, 80),
@@ -171,6 +190,7 @@ export class Viewport {
     this.resizeObserver.observe(container);
     this.resize();
     this.frameAll();
+    this.applyTheme();
     this.renderer.setAnimationLoop(this.tick);
   }
 
@@ -281,6 +301,77 @@ export class Viewport {
 
   isSkeletonVisible(): boolean {
     return this.showSkeleton;
+  }
+
+  setGridVisible(enabled: boolean): void {
+    this.showGrid = enabled;
+    this.grid.visible = enabled;
+  }
+
+  isGridVisible(): boolean {
+    return this.showGrid;
+  }
+
+  setAxesVisible(enabled: boolean): void {
+    this.showAxes = enabled;
+    this.axes.visible = enabled;
+  }
+
+  isAxesVisible(): boolean {
+    return this.showAxes;
+  }
+
+  setFov(degrees: number): void {
+    const value = THREE.MathUtils.clamp(Number.isFinite(degrees) ? degrees : 38, 20, 80);
+    this.camera.fov = value;
+    this.camera.updateProjectionMatrix();
+  }
+
+  getFov(): number {
+    return this.camera.fov;
+  }
+
+  setShadowQuality(quality: 'low' | 'medium' | 'high'): void {
+    const size = SHADOW_SIZES[quality];
+    this.shadowQuality = quality;
+    this.keyLight.shadow.mapSize.set(size, size);
+    if (this.keyLight.shadow.map) {
+      this.keyLight.shadow.map.dispose();
+      this.keyLight.shadow.map = null;
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  getShadowQuality(): 'low' | 'medium' | 'high' {
+    return this.shadowQuality;
+  }
+
+  /** Re-reads theme colors from CSS custom properties for canvas/grid contrast. */
+  applyTheme(): void {
+    const rootStyle = getComputedStyle(document.documentElement);
+    const read = (name: string, fallback: string): string => rootStyle.getPropertyValue(name).trim() || fallback;
+    this.scene.background = new THREE.Color(read('--viewport-bg', `#${BACKGROUND.toString(16)}`));
+    const major = new THREE.Color(read('--viewport-grid-major', '#3d4758'));
+    const minor = new THREE.Color(read('--viewport-grid-minor', '#232a35'));
+    const color = this.grid.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (color) {
+      const center = GRID_DIVISIONS / 2;
+      for (let i = 0; i <= GRID_DIVISIONS; i++) {
+        const shade = i === center ? major : minor;
+        for (let vertex = 0; vertex < 4; vertex++) {
+          color.setXYZ(i * 4 + vertex, shade.r, shade.g, shade.b);
+        }
+      }
+      color.needsUpdate = true;
+    }
+    const gridMaterial = this.grid.material as THREE.Material;
+    gridMaterial.opacity = Number(read('--viewport-grid-opacity', '0.6')) || 0.6;
+    const groundMaterial = this.ground.material as THREE.ShadowMaterial;
+    groundMaterial.opacity = Number(read('--viewport-shadow-opacity', '0.32')) || 0.32;
+    const axesMaterial = this.axes.material as THREE.LineBasicMaterial;
+    axesMaterial.opacity = Number(read('--viewport-axes-opacity', '0.85')) || 0.85;
+    this.grid.visible = this.showGrid;
+    this.axes.visible = this.showAxes;
   }
 
   /** Snaps to a named view and frames the asset. */
