@@ -75,6 +75,7 @@ csg.union(base, ...tools); csg.subtract(base, ...tools); csg.intersect(base, ...
 
 // rig: bones listed parent-first; names must match /^[A-Za-z_][A-Za-z0-9_]*$/ (dots break glTF tracks).
 // BoneSpec = { name, parent?, position?, rotation?, tail? }; add rig.root to studio.root once.
+// Bone position is a local offset relative to the parent bone (not world coordinates); root is relative to rig.root.
 rig.buildSkeleton(specs): Rig; rig.helper(rig): THREE.SkeletonHelper; // helper is preview-only; never add to root
 // SkinOptions = { maxInfluences? (1-4, default 4), power? (default 4), minWeight? (0.04), filter?(boneName), rigid?(boneName) }
 rig.skinned(geometry, material, rig, options?): THREE.SkinnedMesh; // geometry must be in the rig's rest space
