@@ -26,6 +26,143 @@ export interface PrimitiveOptions extends GeoTransform {
   arc?: number;
 }
 
+const WELD_TOLERANCE = 1e-5;
+
+/**
+ * Spatial vertex welding: merges vertices whose positions are within `tolerance`
+ * into shared indexed vertices. Other attributes keep the first representative's
+ * values; normals are typically recomputed by the caller afterwards.
+ */
+function weldGeometry(
+  geometry: THREE.BufferGeometry,
+  tolerance: number,
+  matchNormals = false,
+): THREE.BufferGeometry {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!position || position.count === 0) return geometry.clone();
+  const normal = matchNormals
+    ? (geometry.getAttribute('normal') as THREE.BufferAttribute | undefined)
+    : undefined;
+  const tol = Math.max(tolerance, 1e-9);
+  const tolSq = tol * tol;
+  const normalTol = 1e-4;
+
+  const cells = new Map<string, number[]>();
+  const representatives: number[] = [];
+  const remap = new Uint32Array(position.count);
+
+  for (let i = 0; i < position.count; i++) {
+    const px = position.getX(i);
+    const py = position.getY(i);
+    const pz = position.getZ(i);
+    const cx = Math.floor(px / tol);
+    const cy = Math.floor(py / tol);
+    const cz = Math.floor(pz / tol);
+
+    let merged = -1;
+    search: for (let ox = -1; ox <= 1 && merged < 0; ox++) {
+      for (let oy = -1; oy <= 1 && merged < 0; oy++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const bucket = cells.get(`${cx + ox},${cy + oy},${cz + oz}`);
+          if (!bucket) continue;
+          for (const candidate of bucket) {
+            const rep = representatives[candidate];
+            const dx = px - position.getX(rep);
+            const dy = py - position.getY(rep);
+            const dz = pz - position.getZ(rep);
+            if (dx * dx + dy * dy + dz * dz > tolSq) continue;
+            if (normal) {
+              if (
+                Math.abs(normal.getX(i) - normal.getX(rep)) > normalTol ||
+                Math.abs(normal.getY(i) - normal.getY(rep)) > normalTol ||
+                Math.abs(normal.getZ(i) - normal.getZ(rep)) > normalTol
+              ) {
+                continue;
+              }
+            }
+            merged = candidate;
+            break search;
+          }
+        }
+      }
+    }
+
+    if (merged < 0) {
+      merged = representatives.length;
+      representatives.push(i);
+      const key = `${cx},${cy},${cz}`;
+      let bucket = cells.get(key);
+      if (!bucket) {
+        bucket = [];
+        cells.set(key, bucket);
+      }
+      bucket.push(merged);
+    }
+    remap[i] = merged;
+  }
+
+  const result = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    const itemSize = attribute.itemSize;
+    const interleaved = Boolean(
+      (attribute as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute,
+    );
+    const sourceArray = interleaved
+      ? undefined
+      : (attribute as THREE.BufferAttribute).array;
+    let targetArray: typeof sourceArray;
+    if (sourceArray) {
+      const SourceCtor = sourceArray.constructor as unknown as {
+        new (length: number): typeof sourceArray;
+      };
+      targetArray = new SourceCtor(representatives.length * itemSize);
+    } else {
+      targetArray = new Float32Array(representatives.length * itemSize);
+    }
+    if (!targetArray) continue;
+    for (let unique = 0; unique < representatives.length; unique++) {
+      const source = representatives[unique];
+      for (let component = 0; component < itemSize; component++) {
+        targetArray[unique * itemSize + component] = interleaved
+          ? attribute.getComponent(source, component)
+          : (sourceArray as ArrayLike<number>)[source * itemSize + component];
+      }
+    }
+    result.setAttribute(
+      name,
+      new THREE.BufferAttribute(targetArray as unknown as Float32Array, itemSize, attribute.normalized),
+    );
+  }
+
+  const indexCount = geometry.index ? geometry.index.count : position.count;
+  const indices =
+    representatives.length > 65535
+      ? new Uint32Array(indexCount)
+      : new Uint16Array(indexCount);
+  if (geometry.index) {
+    for (let i = 0; i < indexCount; i++) {
+      indices[i] = remap[geometry.index.getX(i)];
+    }
+  } else {
+    for (let i = 0; i < indexCount; i++) {
+      indices[i] = remap[i];
+    }
+  }
+  result.setIndex(new THREE.BufferAttribute(indices, 1));
+  for (const group of geometry.groups) {
+    result.addGroup(group.start, group.count, group.materialIndex);
+  }
+  return result;
+}
+
+/** Welds duplicate vertices within `tolerance` into an indexed BufferGeometry. */
+export function weldVertices(
+  geometry: THREE.BufferGeometry,
+  tolerance = WELD_TOLERANCE,
+): THREE.BufferGeometry {
+  return weldGeometry(geometry, tolerance);
+}
+
 function applyTransform<T extends THREE.BufferGeometry>(geometry: T, t: GeoTransform): T {
   if (!t.position && !t.rotation && t.scale === undefined) return geometry;
   const matrix = new THREE.Matrix4();
@@ -214,7 +351,10 @@ export function smooth(
   geometry: THREE.BufferGeometry,
   creaseDeg = 60,
 ): THREE.BufferGeometry {
-  return toCreasedNormals(geometry, THREE.MathUtils.degToRad(creaseDeg));
+  const welded = weldVertices(geometry);
+  const creased = toCreasedNormals(welded, THREE.MathUtils.degToRad(creaseDeg));
+  // Keep the indexed/compact form while preserving creased normal splits.
+  return weldGeometry(creased, WELD_TOLERANCE, true);
 }
 
 export type SculptBrush = 'clay' | 'inflate' | 'flatten' | 'pinch' | 'smooth' | 'crease';
@@ -291,6 +431,7 @@ function applySculptOp(
   strength: number,
   radii: Vec3,
   falloff: SculptFalloff,
+  centerline: 'none' | 'clamp' | 'skip' = 'none',
 ): void {
   const position = geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
   if (!position) return;
@@ -324,6 +465,7 @@ function applySculptOp(
       const x = original[i * 3];
       const y = original[i * 3 + 1];
       const z = original[i * 3 + 2];
+      if (centerline === 'skip' && Math.abs(x) < 1e-4) continue;
       const weight = weightAt(x, y, z);
       if (weight <= 0) continue;
       const neighbors = adjacency.get(i);
@@ -338,9 +480,10 @@ function applySculptOp(
       }
       const inv = 1 / neighbors.size;
       const factor = blend * weight;
+      const nextX = centerline === 'clamp' && Math.abs(x) < 1e-4 ? x : x + (sx * inv - x) * factor;
       position.setXYZ(
         i,
-        x + (sx * inv - x) * factor,
+        nextX,
         y + (sy * inv - y) * factor,
         z + (sz * inv - z) * factor,
       );
@@ -373,6 +516,8 @@ function applySculptOp(
     const x = position.getX(i);
     const y = position.getY(i);
     const z = position.getZ(i);
+    const onCenterline = Math.abs(x) < 1e-4;
+    if (onCenterline && centerline === 'skip') continue;
     const weight = weightAt(x, y, z);
     if (weight <= 0) continue;
 
@@ -431,6 +576,8 @@ function applySculptOp(
         }
       }
     }
+    // Symmetry-plane vertices stay on X = 0 instead of being split by mirrored ops.
+    if (onCenterline && centerline === 'clamp') px = 0;
     position.setXYZ(i, x + px, y + py, z + pz);
   }
   geometry.computeVertexNormals();
@@ -445,8 +592,9 @@ export function sculpt(
   geometry: THREE.BufferGeometry,
   ops: SculptOp[],
 ): THREE.BufferGeometry {
-  const result = geometry.clone();
+  let result = geometry.clone();
   if (!result.getAttribute('position')) return result;
+  result = weldVertices(result);
   if (!result.getAttribute('normal')) result.computeVertexNormals();
 
   for (const op of ops) {
@@ -459,7 +607,16 @@ export function sculpt(
     const center = op.center;
     const delta = op.delta ?? [0, 0, 0];
 
-    applySculptOp(result, brush, center, delta, strength, radii, falloff);
+    applySculptOp(
+      result,
+      brush,
+      center,
+      delta,
+      strength,
+      radii,
+      falloff,
+      op.symmetric ? 'clamp' : 'none',
+    );
     if (op.symmetric) {
       applySculptOp(
         result,
@@ -469,9 +626,11 @@ export function sculpt(
         strength,
         radii,
         falloff,
+        'skip',
       );
     }
   }
+  result = weldVertices(result);
   result.computeVertexNormals();
   return result;
 }
@@ -747,7 +906,8 @@ export function subdivide(
     next.morphAttributes = current.morphAttributes;
     current = next;
   }
-  if (!current.getAttribute('normal')) current.computeVertexNormals();
+  current = weldVertices(current);
+  current.computeVertexNormals();
   return current;
 }
 
@@ -775,7 +935,7 @@ export interface LatheOptions extends PrimitiveOptions {
 export function lathe(
   points: Point2[],
   options: LatheOptions = {},
-): THREE.LatheGeometry {
+): THREE.BufferGeometry {
   if (points.length < 2) throw new Error('geo.lathe requires at least two profile points.');
   const profile = points.map(toPoint2);
   const geometry = new THREE.LatheGeometry(
@@ -784,7 +944,10 @@ export function lathe(
     options.phiStart ?? 0,
     options.phiLength ?? Math.PI * 2,
   );
-  return applyTransform(geometry, options);
+  // Weld the phi = 0 / 2*PI seam (and coincident pole vertices) before normals.
+  const welded = weldVertices(geometry);
+  welded.computeVertexNormals();
+  return applyTransform(welded, options);
 }
 
 export interface TubeOptions extends PrimitiveOptions {
