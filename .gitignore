@@ -163,3 +163,6 @@ shots/
 screenshots/
 playwright-report/
 test-results/
+opencode.json
+opencode.jsonc
+.opencode/
