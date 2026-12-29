@@ -751,6 +751,141 @@ export function subdivide(
   return current;
 }
 
+export type Vec2 = [number, number];
+export type Point2 = Vec2 | THREE.Vector2 | { x: number; y: number };
+export type PathPoint = Vec3 | THREE.Vector3;
+
+function toPoint2(point: Point2): THREE.Vector2 {
+  if (Array.isArray(point)) return new THREE.Vector2(point[0], point[1]);
+  return new THREE.Vector2(point.x, point.y);
+}
+
+function toPoint3(point: PathPoint): THREE.Vector3 {
+  if (Array.isArray(point)) return new THREE.Vector3(point[0], point[1], point[2]);
+  return new THREE.Vector3(point.x, point.y, point.z);
+}
+
+export interface LatheOptions extends PrimitiveOptions {
+  radialSegments?: number;
+  phiStart?: number;
+  phiLength?: number;
+}
+
+/** Revolves a 2D profile ([radius, height] pairs) around the Y axis. */
+export function lathe(
+  points: Point2[],
+  options: LatheOptions = {},
+): THREE.LatheGeometry {
+  if (points.length < 2) throw new Error('geo.lathe requires at least two profile points.');
+  const profile = points.map(toPoint2);
+  const geometry = new THREE.LatheGeometry(
+    profile,
+    options.segments ?? options.radialSegments ?? 24,
+    options.phiStart ?? 0,
+    options.phiLength ?? Math.PI * 2,
+  );
+  return applyTransform(geometry, options);
+}
+
+export interface TubeOptions extends PrimitiveOptions {
+  tubularSegments?: number;
+  radialSegments?: number;
+  radius?: number;
+  closed?: boolean;
+  /** Radial multiplier at normalized path position t in [0, 1]. */
+  taper?: (t: number) => number;
+  curveType?: 'centripetal' | 'chordal' | 'catmullrom';
+  tension?: number;
+}
+
+/** Sweeps a circular cross-section along a 3D polyline/spline path. */
+export function tube(
+  points: PathPoint[],
+  options: TubeOptions = {},
+): THREE.TubeGeometry {
+  if (points.length < 2) throw new Error('geo.tube requires at least two path points.');
+  const path = new THREE.CatmullRomCurve3(
+    points.map(toPoint3),
+    options.closed ?? false,
+    options.curveType ?? 'centripetal',
+    options.tension ?? 0.5,
+  );
+  const tubularSegments = Math.max(1, Math.floor(options.segments ?? options.tubularSegments ?? 32));
+  const radialSegments = Math.max(3, Math.floor(options.radialSegments ?? 12));
+  const radius = options.radius ?? 0.1;
+  const closed = options.closed ?? false;
+  const geometry = new THREE.TubeGeometry(
+    path,
+    tubularSegments,
+    radius,
+    radialSegments,
+    closed,
+  );
+
+  if (options.taper) {
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+    const ringStride = radialSegments + 1;
+    for (let i = 0; i <= tubularSegments; i++) {
+      const t = closed && i === tubularSegments ? 0 : i / tubularSegments;
+      const scale = options.taper(t);
+      if (!Number.isFinite(scale) || scale === 1) continue;
+      const center = path.getPointAt(t);
+      for (let j = 0; j < ringStride; j++) {
+        const index = i * ringStride + j;
+        if (index >= position.count) break;
+        position.setXYZ(
+          index,
+          center.x + (position.getX(index) - center.x) * scale,
+          center.y + (position.getY(index) - center.y) * scale,
+          center.z + (position.getZ(index) - center.z) * scale,
+        );
+      }
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+  }
+
+  return applyTransform(geometry, options);
+}
+
+export interface ExtrudeOptions extends PrimitiveOptions {
+  depth?: number;
+  steps?: number;
+  bevelEnabled?: boolean;
+  bevelThickness?: number;
+  bevelSize?: number;
+  bevelOffset?: number;
+  bevelSegments?: number;
+  curveSegments?: number;
+  holes?: Point2[][];
+}
+
+/** Extrudes a closed 2D shape outline along +Z with optional holes and bevels. */
+export function extrude(
+  shapePoints: Point2[],
+  options: ExtrudeOptions = {},
+): THREE.ExtrudeGeometry {
+  if (shapePoints.length < 3) throw new Error('geo.extrude requires at least three shape points.');
+  const shape = new THREE.Shape(shapePoints.map(toPoint2));
+  if (options.holes) {
+    for (const holePoints of options.holes) {
+      if (holePoints.length < 3) continue;
+      shape.holes.push(new THREE.Path(holePoints.map(toPoint2)));
+    }
+  }
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: options.depth ?? 1,
+    steps: options.steps ?? 1,
+    curveSegments: options.curveSegments ?? 12,
+    bevelEnabled: options.bevelEnabled ?? false,
+    bevelThickness: options.bevelThickness ?? 0.2,
+    bevelSize: options.bevelSize ?? 0.1,
+    bevelOffset: options.bevelOffset ?? 0,
+    bevelSegments: options.bevelSegments ?? 3,
+  });
+  return applyTransform(geometry, options);
+}
+
 /** Frees the GPU buffers owned by a geometry. */
 export function dispose(geometry: THREE.BufferGeometry): void {
   geometry.dispose();

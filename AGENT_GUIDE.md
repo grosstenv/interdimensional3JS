@@ -66,6 +66,14 @@ geo.sphere(radius?, options?); geo.cylinder(radiusTop?, radiusBottom?, height?, 
 geo.cone(radius?, height?, options?); geo.torus(radius?, tube?, options?);
 geo.capsule(radius?, length?, options?); geo.plane(width?, height?, options?); geo.circle(radius?, options?);
 geo.apply(geometry, { position?, rotation?, scale? }); geo.merge(geometries[], useGroups?);
+// geo.merge normalizes indexing and zero-fills missing attributes (e.g. uv), so csg.* outputs (position+normal only) mix with primitives.
+geo.lathe(points, { segments?/radialSegments?, phiStart?, phiLength?, ...transform? }); // points = [radius, height] pairs
+geo.tube(points, { segments?/tubularSegments?, radialSegments?, radius?, closed?, taper?(t), curveType?, tension?, ...transform? }); // taper(t) radial multiplier, t in [0,1]
+geo.extrude(shapePoints, { depth?, steps?, bevelEnabled?, bevelThickness?, bevelSize?, bevelOffset?, bevelSegments?, curveSegments?, holes?, ...transform? }); // +Z extrusion
+geo.sculpt(geometry, ops[]); // op = { brush?: 'clay'|'inflate'|'flatten'|'pinch'|'smooth'|'crease', center: Vec3, delta?: Vec3, strength?, radius, falloff?: 'smooth'|'sharp'|'linear', symmetric? }; clones + recomputes normals
+geo.deform(geometry, ops[]); // op = { type: 'bend'|'twist'|'taper'|'wave', axis?: 'x'|'y'|'z', angle?, turns?, strength?, amount?, factor?, amplitude?, frequency?, phase?, wavelength? }
+geo.noise(geometry, { amplitude?, frequency?, octaves?, seed?, axisMask? }); // deterministic normal displacement; axisMask = Vec3 | number
+geo.subdivide(geometry, iterations?); // midpoint subdivision, max 2 iterations; clones
 geo.smooth(geometry, creaseDeg?); geo.dispose(geometry);
 
 // mat: PBR presets; options = THREE.MeshStandardMaterialParameters (color may also be passed in options).
