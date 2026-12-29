@@ -476,6 +476,281 @@ export function sculpt(
   return result;
 }
 
+export type DeformAxis = 'x' | 'y' | 'z';
+
+export interface DeformOp {
+  type: 'bend' | 'twist' | 'taper' | 'wave';
+  axis?: DeformAxis;
+  /** Bend/twist angle in radians (alias: strength/amount). */
+  angle?: number;
+  strength?: number;
+  amount?: number;
+  turns?: number;
+  /** Taper scale at the positive end of the axis (default 0.5). */
+  factor?: number;
+  amplitude?: number;
+  frequency?: number;
+  phase?: number;
+  wavelength?: number;
+}
+
+const AXIS_INDEX: Record<DeformAxis, number> = { x: 0, y: 1, z: 2 };
+const AXIS_PERP: Record<DeformAxis, [number, number]> = {
+  x: [1, 2],
+  y: [0, 2],
+  z: [0, 1],
+};
+
+function axisBounds(array: ArrayLike<number>, axis: number): [number, number] {
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < array.length; i += 3) {
+    const value = array[i + axis];
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 0];
+  return [min, max];
+}
+
+/** Applies procedural bend / twist / taper / wave deformations to a cloned geometry. */
+export function deform(
+  geometry: THREE.BufferGeometry,
+  ops: DeformOp[],
+): THREE.BufferGeometry {
+  const result = geometry.clone();
+  const position = result.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!position) return result;
+  const array = position.array as unknown as number[];
+
+  for (const op of ops) {
+    const axisName = op.axis ?? 'y';
+    const axis = AXIS_INDEX[axisName] ?? 1;
+    const [p1, p2] = AXIS_PERP[axisName] ?? AXIS_PERP.y;
+    const [minA, maxA] = axisBounds(array, axis);
+    const extent = maxA - minA;
+    const midA = (minA + maxA) / 2;
+    const [minP1, maxP1] = axisBounds(array, p1);
+    const [minP2, maxP2] = axisBounds(array, p2);
+    const midP1 = (minP1 + maxP1) / 2;
+    const midP2 = (minP2 + maxP2) / 2;
+
+    if (op.type === 'bend') {
+      const totalAngle = op.angle ?? op.strength ?? op.amount ?? 0.5;
+      if (Math.abs(extent) < 1e-9 || Math.abs(totalAngle) < 1e-9) continue;
+      const radius = extent / totalAngle;
+      for (let i = 0; i < array.length; i += 3) {
+        const u = array[i + axis] - midA;
+        const v = array[i + p1];
+        const theta = u / radius;
+        const offset = radius - v;
+        array[i + axis] = midA + offset * Math.sin(theta);
+        array[i + p1] = radius - offset * Math.cos(theta);
+      }
+    } else if (op.type === 'twist') {
+      let totalAngle: number;
+      if (op.angle !== undefined) totalAngle = op.angle;
+      else if (op.turns !== undefined) totalAngle = op.turns * Math.PI * 2;
+      else if (op.strength !== undefined) totalAngle = op.strength;
+      else if (op.amount !== undefined) totalAngle = op.amount;
+      else totalAngle = 1;
+      if (Math.abs(extent) < 1e-9 || Math.abs(totalAngle) < 1e-9) continue;
+      for (let i = 0; i < array.length; i += 3) {
+        const t = (array[i + axis] - midA) / extent;
+        const theta = totalAngle * t;
+        const c = Math.cos(theta);
+        const s = Math.sin(theta);
+        const a = array[i + p1] - midP1;
+        const b = array[i + p2] - midP2;
+        array[i + p1] = midP1 + a * c - b * s;
+        array[i + p2] = midP2 + a * s + b * c;
+      }
+    } else if (op.type === 'taper') {
+      if (Math.abs(extent) < 1e-9) continue;
+      const factor =
+        op.factor ?? (op.amount !== undefined ? 1 - op.amount : op.strength !== undefined ? op.strength : 0.5);
+      for (let i = 0; i < array.length; i += 3) {
+        const t = (array[i + axis] - minA) / extent;
+        const scale = 1 + (factor - 1) * THREE.MathUtils.clamp(t, 0, 1);
+        array[i + p1] = midP1 + (array[i + p1] - midP1) * scale;
+        array[i + p2] = midP2 + (array[i + p2] - midP2) * scale;
+      }
+    } else if (op.type === 'wave') {
+      const amplitude = op.amplitude ?? op.strength ?? op.amount ?? 0.1;
+      const frequency = op.frequency ?? 1;
+      const phase = op.phase ?? 0;
+      const waveNumber =
+        op.wavelength !== undefined && op.wavelength !== 0
+          ? (Math.PI * 2) / op.wavelength
+          : frequency * Math.PI * 2;
+      for (let i = 0; i < array.length; i += 3) {
+        const offset = Math.sin(array[i + axis] * waveNumber + phase) * amplitude;
+        array[i + p1] += offset;
+      }
+    }
+  }
+  position.needsUpdate = true;
+  result.computeVertexNormals();
+  return result;
+}
+
+export interface NoiseOptions {
+  amplitude?: number;
+  frequency?: number;
+  octaves?: number;
+  seed?: number;
+  /** Per-axis multiplier for displacement, e.g. [1, 1, 0]. */
+  axisMask?: Vec3 | number;
+}
+
+function hash3(x: number, y: number, z: number, seed: number): number {
+  let h =
+    Math.imul(x | 0, 374761393) +
+    Math.imul(y | 0, 668265263) +
+    Math.imul(z | 0, 2147483647) +
+    Math.imul(seed | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return ((h >>> 0) / 4294967295) * 2 - 1;
+}
+
+function valueNoise3(x: number, y: number, z: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fy = y - iy;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const uz = fz * fz * (3 - 2 * fz);
+  const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+  const c000 = hash3(ix, iy, iz, seed);
+  const c100 = hash3(ix + 1, iy, iz, seed);
+  const c010 = hash3(ix, iy + 1, iz, seed);
+  const c110 = hash3(ix + 1, iy + 1, iz, seed);
+  const c001 = hash3(ix, iy, iz + 1, seed);
+  const c101 = hash3(ix + 1, iy, iz + 1, seed);
+  const c011 = hash3(ix, iy + 1, iz + 1, seed);
+  const c111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+  return lerp(
+    lerp(lerp(c000, c100, ux), lerp(c010, c110, ux), uy),
+    lerp(lerp(c001, c101, ux), lerp(c011, c111, ux), uy),
+    uz,
+  );
+}
+
+function fractalNoise3(
+  x: number,
+  y: number,
+  z: number,
+  octaves: number,
+  seed: number,
+): number {
+  let total = 0;
+  let norm = 0;
+  let amplitude = 1;
+  let frequency = 1;
+  const count = Math.max(1, Math.floor(octaves));
+  for (let octave = 0; octave < count; octave++) {
+    total +=
+      valueNoise3(x * frequency, y * frequency, z * frequency, seed + octave * 101) * amplitude;
+    norm += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2;
+  }
+  return norm > 0 ? total / norm : 0;
+}
+
+/** Deterministically displaces vertices along their normals with fractal 3D noise. */
+export function noise(
+  geometry: THREE.BufferGeometry,
+  options: NoiseOptions = {},
+): THREE.BufferGeometry {
+  const result = geometry.clone();
+  const position = result.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!position) return result;
+  if (!result.getAttribute('normal')) result.computeVertexNormals();
+  const normal = result.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!normal) return result;
+
+  const amplitude = options.amplitude ?? 0.05;
+  const frequency = options.frequency ?? 1;
+  const octaves = options.octaves ?? 3;
+  const seed = options.seed ?? 0;
+  const mask = options.axisMask;
+  const maskX = mask === undefined ? 1 : typeof mask === 'number' ? mask : mask[0];
+  const maskY = mask === undefined ? 1 : typeof mask === 'number' ? mask : mask[1];
+  const maskZ = mask === undefined ? 1 : typeof mask === 'number' ? mask : mask[2];
+
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const value =
+      fractalNoise3(x * frequency, y * frequency, z * frequency, octaves, seed) * amplitude;
+    position.setXYZ(
+      i,
+      x + normal.getX(i) * value * maskX,
+      y + normal.getY(i) * value * maskY,
+      z + normal.getZ(i) * value * maskZ,
+    );
+  }
+  position.needsUpdate = true;
+  result.computeVertexNormals();
+  return result;
+}
+
+/** Midpoint triangle subdivision (up to 2 iterations), preserving all vertex attributes. */
+export function subdivide(
+  geometry: THREE.BufferGeometry,
+  iterations = 1,
+): THREE.BufferGeometry {
+  const rounds = THREE.MathUtils.clamp(Math.floor(iterations), 0, 2);
+  if (rounds <= 0) return geometry.clone();
+  if (!geometry.getAttribute('position')) return geometry.clone();
+
+  let current = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  const order = [0, 3, 5, 1, 4, 3, 2, 5, 4, 3, 4, 5];
+
+  for (let round = 0; round < rounds; round++) {
+    const next = new THREE.BufferGeometry();
+    for (const [name, raw] of Object.entries(current.attributes)) {
+      const attribute = raw as THREE.BufferAttribute;
+      const itemSize = attribute.itemSize;
+      const source = attribute.array as unknown as ArrayLike<number>;
+      const sourceCount = attribute.count;
+      const triangles = Math.floor(sourceCount / 3);
+      const out = new Float32Array(triangles * 12 * itemSize);
+      const values = new Float32Array(6);
+
+      for (let tri = 0; tri < triangles; tri++) {
+        const base = tri * 3;
+        const outBase = tri * 12;
+        for (let comp = 0; comp < itemSize; comp++) {
+          const v0 = source[base * itemSize + comp];
+          const v1 = source[(base + 1) * itemSize + comp];
+          const v2 = source[(base + 2) * itemSize + comp];
+          values[0] = v0;
+          values[1] = v1;
+          values[2] = v2;
+          values[3] = (v0 + v1) * 0.5;
+          values[4] = (v1 + v2) * 0.5;
+          values[5] = (v2 + v0) * 0.5;
+          for (let k = 0; k < 12; k++) {
+            out[(outBase + k) * itemSize + comp] = values[order[k]];
+          }
+        }
+      }
+      next.setAttribute(name, new THREE.BufferAttribute(out, itemSize));
+    }
+    next.morphAttributes = current.morphAttributes;
+    current = next;
+  }
+  if (!current.getAttribute('normal')) current.computeVertexNormals();
+  return current;
+}
+
 /** Frees the GPU buffers owned by a geometry. */
 export function dispose(geometry: THREE.BufferGeometry): void {
   geometry.dispose();
