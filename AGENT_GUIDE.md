@@ -21,6 +21,17 @@ npm run --silent agent -- reset
 - `export`: `glb` carries skeleton and clips; `ts` is a standalone `createModel()` module; `obj` is static and ignores `--clip`. `--filename` overrides the embedded name; default output is the suggested filename in the current directory.
 - The CLI drives a connected interactive browser tab when present (shared scene state). Otherwise it starts the dev server if needed and runs a fresh headless Chromium per command: state is isolated, so pass `--script` for build-then-shot/export/inspect, or keep the dev server open in a browser. `--url` or `STUDIO_URL` targets another dev server. Exit code is non-zero on failed builds or commands. Use `--silent` when piping `inspect --json`.
 
+## MCP server
+
+`npm run mcp` starts a local stdio MCP server (`scripts/mcp.ts`) wrapping the CLI with native tools:
+
+- `exec`: `{ script? | code?, source? }` builds a model and returns status/scene summary.
+- `shot`: `{ script? | code?, view? | views?, width?, height?, clip?, time?, pause?, clean? }` returns rendered PNG image content.
+- `inspect`: `{ script? | code?, name? }` returns the JSON scene/UI/object description.
+- `export`: `{ script? | code?, format: "glb"|"obj"|"ts", clip?, filename?, out? }` writes an export and returns the path summary.
+
+Point an MCP client at `command: "npm"`, `args: ["run", "--silent", "mcp"]`, `cwd: <repo root>`. Relative paths resolve from the server process working directory. Each tool call follows the CLI's interactive-first/headless-fallback behavior.
+
 ## HTTP bridge (dev server only)
 
 Loopback-only JSON endpoints with no auth or CORS headers; used by the browser client and CLI:

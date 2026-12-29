@@ -38,6 +38,22 @@ npm run --silent agent -- inspect --script model.ts --name Arm --json
 
 When a studio tab is open in a browser, the CLI drives that live instance. Otherwise it starts the dev server on demand and uses a temporary headless Chromium window. See [AGENT_GUIDE.md](AGENT_GUIDE.md) for the full CLI, HTTP endpoints, builder API signatures, and a minimal rigged example.
 
+### Local MCP server
+
+`npm run mcp` starts a zero-cost local MCP server over stdio that exposes the CLI as native tools: `exec`, `shot` (returns PNG image content), `inspect`, and `export`. Point any stdio MCP client at the command, for example in an MCP config:
+
+```json
+{
+  "mcpServers": {
+    "interdimensionaljs": {
+      "command": "npm",
+      "args": ["run", "--silent", "mcp"],
+      "cwd": "/path/to/interdimensionalJS"
+    }
+  }
+}
+```
+
 ## Architecture
 
 | Path | Role |

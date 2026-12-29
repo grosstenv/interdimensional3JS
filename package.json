@@ -12,7 +12,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "agent": "tsx scripts/agent.ts"
+    "agent": "tsx scripts/agent.ts",
+    "mcp": "tsx scripts/mcp.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -21,10 +22,12 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
     "@lezer/highlight": "^1.2.5",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "codemirror": "^6.0.2",
     "sucrase": "^3.35.1",
     "three": "^0.188.0",
-    "three-bvh-csg": "^0.0.19"
+    "three-bvh-csg": "^0.0.19",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

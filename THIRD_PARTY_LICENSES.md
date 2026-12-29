@@ -10,6 +10,7 @@ This project uses the following open-source packages:
 | `@codemirror/state` | 6.7.6 | MIT |
 | `@codemirror/view` | 6.44.5 | MIT |
 | `@lezer/highlight` | 1.2.5 | MIT |
+| `@modelcontextprotocol/sdk` | 1.32.3 | MIT |
 | `@types/node` | 26.6.12 | MIT |
 | `@types/three` | 0.188.0 | MIT |
 | `codemirror` | 6.0.2 | MIT |
@@ -20,3 +21,4 @@ This project uses the following open-source packages:
 | `tsx` | 4.23.16 | MIT |
 | `typescript` | 7.1.2 | Apache-2.0 |
 | `vite` | 7.3.8 | MIT |
+| `zod` | 4.6.7 | MIT |
