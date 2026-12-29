@@ -31,6 +31,10 @@ export interface AgentCommandMap {
     time?: number;
     /** Pause the timeline before capturing (implied by clip/time). */
     pause?: boolean;
+    /** Mesh, group, or bone name to frame tightly instead of the whole scene. */
+    focus?: string;
+    /** Framing multiplier (default 1; 2 frames 2x closer, 0.5 frames wider). */
+    zoom?: number;
   };
   export: { type: 'export'; format: ExportFormat; clip?: string; filename?: string };
 }

@@ -12,12 +12,13 @@ npm run --silent agent -- status
 npm run --silent agent -- exec model.ts       # or "-" for stdin, or -e '<code>' (--source name.ts)
 npm run --silent agent -- shot --view perspective --out shots/model.png
 npm run --silent agent -- shot --script model.ts --views perspective,front,side --clip Wave --time 0.8 --out shots/turn.png
+npm run --silent agent -- shot --script model.ts --view perspective --focus Head --zoom 1.5 --out shots/head.png
 npm run --silent agent -- export glb --script model.ts --clip Wave --out model.glb   # glb | obj | ts
 npm run --silent agent -- inspect --script model.ts --name Arm --json
 npm run --silent agent -- reset
 ```
 
-- `shot`: `--view`/`--views perspective,front,side,top`; `--width`/`--height` default 1024x768; `--clip`, `--time`, `--pause` freeze a deterministic pose; `--no-clean` shows grid/helpers/skeleton/gizmo (clean by default). Multi-view `--out file.png` writes `file-perspective.png`, `file-front.png`, ...; default output is `shots/<view>.png`.
+- `shot`: `--view`/`--views perspective,front,side,top`; `--width`/`--height` default 1024x768; `--clip`, `--time`, `--pause` freeze a deterministic pose; `--no-clean` shows grid/helpers/skeleton/gizmo (clean by default); `--focus <objectOrBoneName>` frames a named mesh, group, or bone tightly (e.g. `--focus Head`), and `--zoom <multiplier>` scales framing (default 1; `--zoom 1.5` is 1.5x closer, works with or without `--focus`). Multi-view `--out file.png` writes `file-perspective.png`, `file-front.png`, ...; default output is `shots/<view>.png`.
 - `export`: `glb` carries skeleton and clips; `ts` is a standalone `createModel()` module; `obj` is static and ignores `--clip`. `--filename` overrides the embedded name; default output is the suggested filename in the current directory.
 - The CLI drives a connected interactive browser tab when present (shared scene state). Otherwise it starts the dev server if needed and runs a fresh headless Chromium per command: state is isolated, so pass `--script` for build-then-shot/export/inspect, or keep the dev server open in a browser. `--url` or `STUDIO_URL` targets another dev server. Exit code is non-zero on failed builds or commands. Use `--silent` when piping `inspect --json`.
 
@@ -26,7 +27,7 @@ npm run --silent agent -- reset
 `npm run mcp` starts a local stdio MCP server (`scripts/mcp.ts`) wrapping the CLI with native tools:
 
 - `exec`: `{ script? | code?, source? }` builds a model and returns status/scene summary.
-- `shot`: `{ script? | code?, view? | views?, width?, height?, clip?, time?, pause?, clean? }` returns rendered PNG image content.
+- `shot`: `{ script? | code?, view? | views?, width?, height?, clip?, time?, pause?, clean?, focus?, zoom? }` returns rendered PNG image content. Use `focus: "Head"` with `zoom: 1.5` for close-up inspection.
 - `inspect`: `{ script? | code?, name? }` returns the JSON scene/UI/object description.
 - `export`: `{ script? | code?, format: "glb"|"obj"|"ts", clip?, filename?, out? }` writes an export and returns the path summary.
 
@@ -46,7 +47,7 @@ Commands and `result` shapes (`exec`/`reset` -> `{ ok, outcome, durationMs, erro
 - `{ "type": "exec", "code": "...", "source": "model.ts" }`
 - `{ "type": "inspect", "name": "Arm" }` (omit `name` for the current selection)
 - `{ "type": "reset" }`
-- `{ "type": "shot", "views": ["perspective"], "width": 1024, "height": 768, "clean": true, "clip": "Wave", "time": 0.8, "pause": false }`
+- `{ "type": "shot", "views": ["perspective"], "width": 1024, "height": 768, "clean": true, "clip": "Wave", "time": 0.8, "pause": false, "focus": "Head", "zoom": 1.5 }`
 - `{ "type": "export", "format": "glb", "clip": "Wave", "filename": "model.glb" }`
 
 Example: `curl -s http://127.0.0.1:5173/__agent/command -H 'Content-Type: application/json' -d '{"command":{"type":"inspect"}}'`. Protocol types live in `src/bridge/protocol.ts`.

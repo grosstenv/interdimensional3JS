@@ -128,7 +128,7 @@ server.registerTool(
   {
     title: 'Capture screenshots',
     description:
-      'Render clean PNG screenshots of the scene and return them as MCP image content. Supports preset views, dimensions, and frozen animation clip/time. Pass "script"/"code" to build a model first.',
+      'Render clean PNG screenshots of the scene and return them as MCP image content. Supports preset views, dimensions, frozen animation clip/time, and focus/zoom close-ups. Pass "script"/"code" to build a model first.',
     inputSchema: {
       ...scriptInputSchema,
       view: z.enum(['perspective', 'front', 'side', 'top']).optional().describe('Single camera view (default: perspective).'),
@@ -139,6 +139,8 @@ server.registerTool(
       time: z.number().min(0).optional().describe('Clip time in seconds to freeze.'),
       pause: z.boolean().optional().describe('Pause playback before capture.'),
       clean: z.boolean().optional().describe('Hide helpers/grid/skeleton/gizmo (true by default; set false for a debug view).'),
+      focus: z.string().optional().describe('Mesh, group, or bone name to frame tightly (e.g. "Head" or "hand.L").'),
+      zoom: z.number().positive().optional().describe('Framing multiplier (default 1; 2 frames 2x closer for close-ups).'),
     },
   },
   async (input) => {
@@ -160,6 +162,8 @@ server.registerTool(
       if (input.pause) args.push('--pause');
       if (input.clean === false) args.push('--no-clean');
       else if (input.clean === true) args.push('--clean');
+      if (input.focus !== undefined) args.push('--focus', input.focus);
+      if (input.zoom !== undefined) args.push('--zoom', String(input.zoom));
 
       const result = await runAgent(args);
       if (result.code !== 0) return textContent(resultText(result), true);

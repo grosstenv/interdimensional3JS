@@ -6,6 +6,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export type CameraView = 'perspective' | 'front' | 'side' | 'top';
 export type TransformMode = 'translate' | 'rotate' | 'scale';
 
+export interface CaptureOptions {
+  /** Mesh, group, or bone name to frame instead of the whole asset. */
+  focus?: string;
+  /** Framing multiplier; values above 1 move closer, below 1 farther out. Default 1. */
+  zoom?: number;
+}
+
 const VIEW_DIRECTIONS: Record<CameraView, THREE.Vector3> = {
   perspective: new THREE.Vector3(0.85, 0.55, 1.3).normalize(),
   front: new THREE.Vector3(0, 0, 1),
@@ -381,11 +388,11 @@ export class Viewport {
   }
 
   /** Frames the whole asset from the current view direction (or an explicit one). */
-  frameAll(direction?: THREE.Vector3): void {
+  frameAll(direction?: THREE.Vector3, zoom = 1): void {
     const bounds = this.assetRoot ? new THREE.Box3().setFromObject(this.assetRoot) : new THREE.Box3();
     if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-1.2, 0, -0.8), new THREE.Vector3(1.2, 2.6, 0.8));
     this.updatePreviewLights(bounds);
-    this.fitBounds(bounds, direction);
+    this.fitBounds(bounds, direction, zoom);
   }
 
   /** Frames one object or group without changing the studio lights. */
@@ -398,24 +405,51 @@ export class Viewport {
     this.fitBounds(bounds);
   }
 
-  private fitBounds(bounds: THREE.Box3, direction?: THREE.Vector3): void {
+  private fitBounds(bounds: THREE.Box3, direction?: THREE.Vector3, zoom = 1): void {
     const sphere = bounds.getBoundingSphere(new THREE.Sphere());
-    const radius = Math.max(sphere.radius, 0.5);
+    const radius = Math.max(sphere.radius, 0.05);
+    const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     const dir = (direction ?? this.camera.position.clone().sub(this.orbit.target)).clone();
     if (dir.lengthSq() < 1e-6) dir.copy(VIEW_DIRECTIONS.perspective);
     dir.normalize();
 
     const vFov = THREE.MathUtils.degToRad(this.camera.fov);
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
-    const distance = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.12;
+    const distance = Math.max(
+      ((radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.12) / safeZoom,
+      0.05,
+    );
     this.orbit.target.copy(sphere.center);
     this.camera.position.copy(sphere.center).addScaledVector(dir, distance);
-    this.camera.near = Math.max(0.02, distance / 100);
+    this.camera.near = Math.max(0.005, distance / 100);
     this.camera.far = distance * 25 + 50;
     this.camera.updateProjectionMatrix();
-    this.orbit.minDistance = Math.max(0.1, radius * 0.25);
-    this.orbit.maxDistance = Math.max(12, radius * 12);
+    this.orbit.minDistance = Math.max(0.005, Math.min(radius * 0.25, distance * 0.1));
+    this.orbit.maxDistance = Math.max(12, radius * 12, distance * 4);
     this.orbit.update();
+  }
+
+  /** Resolves a named mesh/group/bone to a world-space bounding box. */
+  private resolveFocusBounds(name: string): THREE.Box3 {
+    const target = this.assetRoot?.getObjectByName(name) ?? this.scene.getObjectByName(name);
+    if (!target) throw new Error(`No object named "${name}" in the scene.`);
+    this.scene.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(target);
+    if (!bounds.isEmpty()) return bounds;
+
+    // Bones and empty groups have no geometry, so frame their world point.
+    const center = new THREE.Vector3();
+    target.getWorldPosition(center);
+    const assetBounds = this.assetRoot ? new THREE.Box3().setFromObject(this.assetRoot) : new THREE.Box3();
+    const assetRadius = assetBounds.isEmpty()
+      ? 1
+      : assetBounds.getBoundingSphere(new THREE.Sphere()).radius;
+    const radius = Math.max(assetRadius * 0.08, 0.05);
+    bounds.setFromCenterAndSize(
+      center,
+      new THREE.Vector3(radius * 2, radius * 2, radius * 2),
+    );
+    return bounds;
   }
 
   /**
@@ -428,14 +462,26 @@ export class Viewport {
     width: number,
     height: number,
     clean = true,
+    options: CaptureOptions = {},
   ): Record<string, string> {
     const w = Math.max(64, Math.min(4096, Math.round(width)));
     const h = Math.max(64, Math.min(4096, Math.round(height)));
+    const zoom = options.zoom ?? 1;
+    if (!Number.isFinite(zoom) || zoom <= 0) {
+      throw new Error('shot zoom must be a positive number.');
+    }
+    const focusBounds = options.focus !== undefined
+      ? this.resolveFocusBounds(options.focus)
+      : null;
     const saved = {
       position: this.camera.position.clone(),
       quaternion: this.camera.quaternion.clone(),
       up: this.camera.up.clone(),
       target: this.orbit.target.clone(),
+      near: this.camera.near,
+      far: this.camera.far,
+      minDistance: this.orbit.minDistance,
+      maxDistance: this.orbit.maxDistance,
       skeleton: this.showSkeleton,
       grid: this.grid.visible,
       ground: this.ground.visible,
@@ -458,7 +504,11 @@ export class Viewport {
     const images: Record<string, string> = {};
     for (const view of views) {
       this.camera.up.set(0, view === 'top' ? 0 : 1, view === 'top' ? -1 : 0);
-      this.frameAll(VIEW_DIRECTIONS[view]);
+      if (focusBounds) {
+        this.fitBounds(focusBounds, VIEW_DIRECTIONS[view], zoom);
+      } else {
+        this.frameAll(VIEW_DIRECTIONS[view], zoom);
+      }
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.render(this.scene, this.camera);
@@ -469,8 +519,10 @@ export class Viewport {
     this.camera.quaternion.copy(saved.quaternion);
     this.camera.up.copy(saved.up);
     this.orbit.target.copy(saved.target);
-    this.camera.near = Math.max(0.02, saved.position.distanceTo(saved.target) / 100);
-    this.camera.far = saved.position.distanceTo(saved.target) * 25 + 50;
+    this.camera.near = saved.near;
+    this.camera.far = saved.far;
+    this.orbit.minDistance = saved.minDistance;
+    this.orbit.maxDistance = saved.maxDistance;
     this.grid.visible = saved.grid;
     this.ground.visible = saved.ground;
     this.helpers.visible = saved.helpers;

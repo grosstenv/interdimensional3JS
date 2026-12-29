@@ -149,6 +149,20 @@ export async function executeAgentCommand(app: StudioApp, command: AgentCommand)
           throw new Error(`Unknown view "${String(view)}". Use: ${CAMERA_VIEWS.join(', ')}.`);
         }
       }
+      if (command.focus !== undefined) {
+        if (typeof command.focus !== 'string' || command.focus.trim() === '') {
+          throw new Error('shot focus must be a non-empty object or bone name.');
+        }
+        if (!app.studio.root.getObjectByName(command.focus)) {
+          throw new Error(`No object named "${command.focus}" in the scene.`);
+        }
+      }
+      if (
+        command.zoom !== undefined &&
+        (typeof command.zoom !== 'number' || !Number.isFinite(command.zoom) || command.zoom <= 0)
+      ) {
+        throw new Error('shot zoom must be a positive number.');
+      }
       if (command.clip !== undefined) {
         if (!app.timeline.playClip(command.clip)) {
           const names = app.studio.clips.map((clip) => clip.name);
@@ -168,7 +182,10 @@ export async function executeAgentCommand(app: StudioApp, command: AgentCommand)
       const width = clampSize(command.width, DEFAULT_SHOT_WIDTH);
       const height = clampSize(command.height, DEFAULT_SHOT_HEIGHT);
       const clean = command.clean ?? true;
-      const images = app.viewport.capture(requested, width, height, clean);
+      const images = app.viewport.capture(requested, width, height, clean, {
+        ...(command.focus !== undefined ? { focus: command.focus } : {}),
+        ...(command.zoom !== undefined ? { zoom: command.zoom } : {}),
+      });
       const captures: ShotCapture[] = requested.map((view) => {
         const dataUrl = images[view];
         const prefix = 'data:image/png;base64,';

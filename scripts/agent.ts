@@ -42,7 +42,8 @@ Common options:
 exec:     --source <name>, -e/--eval <code>
 shot:     --out/-o <file.png>, --view <perspective|front|side|top>,
           --views <a,b,...>, --width <px>, --height <px>,
-          --clip <name>, --time <seconds>, --pause, --no-clean
+          --clip <name>, --time <seconds>, --pause, --no-clean,
+          --focus <object-or-bone>, --zoom <multiplier>
 export:   --out/-o <path>, --clip <name>, --filename <name>
 inspect:  --name <object-name>, --json
 shot/export/inspect: --script <file> (or "-") builds that script first in the same session
@@ -70,6 +71,8 @@ const VALUE_FLAGS = new Set([
   'height',
   'clip',
   'time',
+  'focus',
+  'zoom',
   'name',
   'filename',
   'eval',
@@ -150,6 +153,14 @@ function timeFlag(flags: Record<string, string | boolean>): number | undefined {
   if (raw === undefined) return undefined;
   const value = Number(raw);
   if (!Number.isFinite(value) || value < 0) throw new Error('--time must be a non-negative number of seconds.');
+  return value;
+}
+
+function positiveNumberFlag(flags: Record<string, string | boolean>, key: string): number | undefined {
+  const raw = stringFlag(flags, key);
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`--${key} must be a positive number.`);
   return value;
 }
 
@@ -556,7 +567,7 @@ async function runCli(parsed: ParsedArgs): Promise<number> {
       break;
     }
     case 'shot': {
-      ensureFlags(flags, ['out', 'view', 'views', 'width', 'height', 'clip', 'time', 'pause', 'clean', 'no-clean', 'script']);
+      ensureFlags(flags, ['out', 'view', 'views', 'width', 'height', 'clip', 'time', 'pause', 'clean', 'no-clean', 'focus', 'zoom', 'script']);
       prelude = preludeCommand(flags);
       const views = resolveViews(flags);
       const width = intFlag(flags, 'width');
@@ -564,6 +575,9 @@ async function runCli(parsed: ParsedArgs): Promise<number> {
       const clean = flags['no-clean'] ? false : flags.clean ? true : undefined;
       const clip = stringFlag(flags, 'clip');
       const time = timeFlag(flags);
+      const focus = stringFlag(flags, 'focus');
+      if (focus !== undefined && !focus.trim()) throw new Error('--focus requires an object or bone name.');
+      const zoom = positiveNumberFlag(flags, 'zoom');
       agentCommand = {
         type: 'shot',
         ...(views ? { views } : {}),
@@ -573,6 +587,8 @@ async function runCli(parsed: ParsedArgs): Promise<number> {
         ...(clip !== undefined ? { clip } : {}),
         ...(time !== undefined ? { time } : {}),
         ...(flags.pause ? { pause: true } : {}),
+        ...(focus !== undefined ? { focus } : {}),
+        ...(zoom !== undefined ? { zoom } : {}),
       };
       execute = (response) => handleShotResult(flags, response.result as ShotResult);
       break;
