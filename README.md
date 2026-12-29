@@ -4,7 +4,7 @@
 
 interdimensional3JS is a browser-native, AI-friendly 3D modeling, rigging, and animation studio built on Vite, TypeScript, and Three.js. Write TypeScript builder scripts in the built-in editor and watch procedural models rebuild live in a Blender-style viewport — or let an external coding agent drive the same studio through a local CLI and HTTP bridge.
 
-> **Live Demo Note:** The hosted browser demo on GitHub Pages runs the full client-side 3D modeling, sculpting, rigging, animation, and export engine, but does not include the local CLI or MCP agent bridge (which require running the local dev server).
+> **Live Demo Note:** The hosted browser demo is a lightweight preview and does not include all features. The full procedural sculpting toolkit, close-up vision inspection, CLI, HTTP bridge, and `stdio` MCP server require running the project locally (`npm run dev` / `npm run mcp`).
 
 ![interdimensional3JS studio demo: the Spark robot waving in the viewport](docs/demo.gif)
 
