@@ -2,6 +2,8 @@
 
 interdimensionalJS is a browser-native, AI-friendly 3D modeling, rigging, and animation studio built on Vite, TypeScript, and Three.js. Write TypeScript builder scripts in the built-in editor and watch procedural models rebuild live in a Blender-style viewport — or let an external coding agent drive the same studio through a local CLI and HTTP bridge.
 
+![interdimensionalJS studio demo: the Spark robot waving in the viewport](docs/demo.gif)
+
 ## Features
 
 - **Live viewport:** PBR preview lighting and shadows, orbit/pan/zoom, click selection, move/rotate/scale gizmo for meshes, groups, and bones, skeleton/grid/wireframe helpers, preset views (perspective, front, side, top), and frame-selection shortcuts.
