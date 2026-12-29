@@ -1,6 +1,6 @@
 # interdimensionalJS
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20Studio-5aa9ff?style=flat-square)](https://github.io)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20Studio-5aa9ff?style=flat-square)](https://grosstenv.github.io/interdimensionalJS/)
 
 interdimensionalJS is a browser-native, AI-friendly 3D modeling, rigging, and animation studio built on Vite, TypeScript, and Three.js. Write TypeScript builder scripts in the built-in editor and watch procedural models rebuild live in a Blender-style viewport — or let an external coding agent drive the same studio through a local CLI and HTTP bridge.
 
