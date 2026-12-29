@@ -58,6 +58,7 @@ export class Topbar {
             <span class="brand-sub">${UI.topbar.brandSub}</span>
           </div>
         </div>
+        <a class="overview-link" href="./index.html" title="${UI.topbar.overview.title}">← ${UI.topbar.overview.label}</a>
         <span class="topbar-divider" aria-hidden="true"></span>
         <div class="scene-chip" title="${UI.topbar.sourceTitle}">${ICON.code}<span class="scene-source">${UI.topbar.sourceFallback}.ts</span></div>
         <div class="topbar-stats" aria-label="${UI.topbar.stats.aria}">

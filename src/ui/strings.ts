@@ -61,6 +61,10 @@ export const UI = {
     brandSub: 'Studio',
     sourceTitle: 'Active builder script',
     sourceFallback: 'untitled',
+    overview: {
+      label: 'Overview',
+      title: 'Back to the landing page',
+    },
     historyGroup: 'History',
     transformGroup: 'Transform tools',
     viewsGroup: 'Camera views',

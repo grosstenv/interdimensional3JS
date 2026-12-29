@@ -9,6 +9,10 @@ declare global {
   }
 }
 
+if (window.self !== window.top) {
+  document.documentElement.classList.add('is-embedded');
+}
+
 const container = document.querySelector<HTMLDivElement>('#app');
 if (!container) throw new Error(UI.errors.missingMount);
 

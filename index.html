@@ -3,12 +3,280 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0e1014" />
-    <meta name="description" content="AI-native 3D modeling, rigging, and scene studio built on Three.js." />
-    <title>interdimensionalJS Studio</title>
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#070a10" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f7fb" media="(prefers-color-scheme: light)" />
+    <meta
+      name="description"
+      content="interdimensionalJS is a browser-native, AI-ready 3D modeling, rigging, and animation studio built on Three.js."
+    />
+    <title>interdimensionalJS — Model in Code. Ship in 3D.</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Cpath d='M12 5 18.5 8.8v6.4L12 19l-6.5-3.8V8.8L12 5Z' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linejoin='round'/%3E%3Cpath d='m6 9 6 3.5L18 9M12 12.5V19' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <script type="module" src="/src/landing.ts"></script>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-nav">
+      <div class="nav-inner">
+        <a class="nav-brand" href="./index.html" aria-label="interdimensionalJS home">
+          <span class="nav-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2.6 20.4 7.3v9.4L12 21.4 3.6 16.7V7.3L12 2.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m3.9 7.5 8.1 4.7 8.1-4.7M12 12.2v8.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12.2" r="1.4" fill="currentColor"/></svg>
+          </span>
+          <span class="nav-name">interdimensional<span>JS</span></span>
+          <span class="nav-sub">Studio</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#quickstart">Quick start</a>
+          <a href="#live-demo">Live studio</a>
+          <a class="nav-github" href="https://github.com" target="_blank" rel="noreferrer">GitHub ↗</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Browser-native 3D · Agent-ready</p>
+            <h1 id="hero-title">Model in code.<br /><span class="gradient-text">Ship in 3D.</span></h1>
+            <p class="hero-lede">
+              A script-first 3D studio built on Three.js. Write TypeScript builders, watch procedural
+              models rebuild live, auto-rig and animate them, then let AI agents inspect and iterate
+              through the same viewport.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#live-demo">Try Live Studio Below ↓</a>
+              <a class="btn btn-secondary" href="./studio.html">Open Fullscreen Studio ↗</a>
+              <a class="btn btn-ghost" href="https://github.com" target="_blank" rel="noreferrer">GitHub ↗</a>
+            </div>
+            <ul class="hero-meta" aria-label="Highlights">
+              <li>Three.js r188</li>
+              <li>TypeScript builders</li>
+              <li>GLB · OBJ · TS export</li>
+              <li>Local MCP + CLI</li>
+            </ul>
+          </div>
+
+          <figure class="demo-stage">
+            <div class="demo-frame">
+              <div class="demo-chrome" aria-hidden="true">
+                <span class="chrome-dots"><i></i><i></i><i></i></span>
+                <span class="demo-url">interdimensionalJS Studio — live viewport</span>
+              </div>
+              <img
+                src="./docs/demo.gif"
+                alt="interdimensionalJS Studio demo: the procedural Spark robot waving in a live Three.js viewport"
+                width="1200"
+                height="750"
+                loading="eager"
+                decoding="async"
+              />
+            </div>
+            <figcaption>Procedural Spark robot · 17-bone rig · CSG-sculpted · Idle &amp; Wave clips</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="features" class="section" aria-labelledby="features-title">
+        <div class="section-head">
+          <p class="section-kicker">Capabilities</p>
+          <h2 id="features-title">A full 3D pipeline that speaks code.</h2>
+          <p class="section-lede">
+            Everything lives in one browser tab and one TypeScript file — from primitive geometry
+            and solid booleans to rigging, animation, agent inspection, and clean exports.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+            </span>
+            <h3>AI Vision Inspection Loop</h3>
+            <p>
+              Coding agents render deterministic multi-angle PNG captures and read structured scene
+              JSON, then refine the model against what they actually see — not guesses.
+            </p>
+            <ul class="feature-tags">
+              <li>Clean captures</li>
+              <li>Inspect JSON</li>
+            </ul>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 7 3.5 12 8 17M16 7l4.5 5-4.5 5M13.6 4.5l-3.2 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <h3>Zero-Cost MCP &amp; CLI Bridge</h3>
+            <p>
+              A local stdio MCP server and terminal CLI wrap the live studio. Run scripts, capture
+              shots, inspect objects, and export assets from any coding agent — no hosted API bill.
+            </p>
+            <ul class="feature-tags">
+              <li>stdio MCP</li>
+              <li>Long-poll bridge</li>
+            </ul>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="6" cy="19" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.1 6.1 15.9 11M8.1 17.9 15.9 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </span>
+            <h3>Auto-Rigging &amp; Skinning Engine</h3>
+            <p>
+              Declare parent-first bone hierarchies and let proximity weighting or rigid binding
+              skin your meshes automatically. Animate with compact rotation, position, and scale tracks.
+            </p>
+            <ul class="feature-tags">
+              <li>Local bone offsets</li>
+              <li>Skinned meshes</li>
+            </ul>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 6.2a6 6 0 0 0 0 11.6M12 6.2a6 6 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/></svg>
+            </span>
+            <h3>CSG Boolean Modeling</h3>
+            <p>
+              Compose solid geometry with baked union, subtract, and intersect operations on top of
+              primitives, transformed shapes, merged meshes, and smoothed normals.
+            </p>
+            <ul class="feature-tags">
+              <li>Union</li>
+              <li>Subtract</li>
+              <li>Intersect</li>
+            </ul>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 17.5v2A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <h3>Instant <code>.glb</code> / <code>.obj</code> / <code>.ts</code> Export</h3>
+            <p>
+              Download rigged, animated binary glTF, static Wavefront OBJ, or standalone Three.js
+              TypeScript that recreates your model from code — straight from the topbar.
+            </p>
+            <ul class="feature-tags">
+              <li>Skeleton + clips</li>
+              <li>Standalone codegen</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="quickstart" class="section quickstart" aria-labelledby="quickstart-title">
+        <div class="section-head">
+          <p class="section-kicker">Get started</p>
+          <h2 id="quickstart-title">From zero to exported mesh in three steps.</h2>
+        </div>
+
+        <div class="quickstart-grid">
+          <ol class="step-list">
+            <li class="step-card">
+              <span class="step-num">01</span>
+              <div class="step-body">
+                <h3>Install the toolkit</h3>
+                <p>Grab dependencies with npm. Node.js 20 or newer is recommended.</p>
+                <div class="code-row">
+                  <pre><code id="cmd-install">npm install</code></pre>
+                  <button class="copy-btn" type="button" data-copy-target="cmd-install" aria-label="Copy npm install command">Copy</button>
+                </div>
+              </div>
+            </li>
+            <li class="step-card">
+              <span class="step-num">02</span>
+              <div class="step-body">
+                <h3>Open the live studio</h3>
+                <p>Write a builder script, run it, and watch the viewport rebuild instantly.</p>
+                <div class="code-row">
+                  <pre><code id="cmd-dev">npm run dev</code></pre>
+                  <button class="copy-btn" type="button" data-copy-target="cmd-dev" aria-label="Copy npm run dev command">Copy</button>
+                </div>
+              </div>
+            </li>
+            <li class="step-card">
+              <span class="step-num">03</span>
+              <div class="step-body">
+                <h3>Script, inspect, export</h3>
+                <p>Drive the same scene from the CLI or wire the MCP server into your agent.</p>
+                <div class="code-row">
+                  <pre><code id="cmd-agent">npm run --silent agent -- export glb --script model.ts --out model.glb</code></pre>
+                  <button class="copy-btn" type="button" data-copy-target="cmd-agent" aria-label="Copy agent export command">Copy</button>
+                </div>
+              </div>
+            </li>
+          </ol>
+
+          <aside class="mcp-card" aria-labelledby="mcp-title">
+            <div class="mcp-head">
+              <div>
+                <p class="section-kicker">Local MCP server</p>
+                <h3 id="mcp-title">Drop this into your MCP client</h3>
+              </div>
+              <button class="copy-btn" type="button" data-copy-target="mcp-snippet" aria-label="Copy MCP configuration">Copy config</button>
+            </div>
+            <pre class="mcp-code"><code id="mcp-snippet">{
+  "mcpServers": {
+    "interdimensionaljs": {
+      "command": "npm",
+      "args": ["run", "--silent", "mcp"],
+      "cwd": "/path/to/interdimensionalJS"
+    }
+  }
+}</code></pre>
+            <p class="mcp-foot">
+              Exposes native <code>exec</code>, <code>shot</code>, <code>inspect</code>, and
+              <code>export</code> tools over stdio. See <code>AGENT_GUIDE.md</code> in the repo for
+              the full builder API.
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <section id="live-demo" class="section live-section" aria-labelledby="live-title">
+        <div class="section-head">
+          <p class="section-kicker">Live demo</p>
+          <h2 id="live-title">Your studio is already loaded.</h2>
+          <p class="section-lede">
+            The full application is embedded below — edit the builder script, orbit the viewport,
+            test gizmos, and export a model without leaving this page.
+          </p>
+        </div>
+
+        <div class="live-frame">
+          <div class="live-bar">
+            <div class="live-bar-title">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>Live Interactive Studio — Edit code, test gizmos, and export .glb right in your browser</span>
+            </div>
+            <a class="live-open" href="./studio.html">Open Fullscreen ↗</a>
+          </div>
+          <div class="live-body">
+            <iframe
+              src="./studio.html"
+              title="interdimensionalJS Live Interactive Studio"
+              allow="clipboard-write; fullscreen"
+            ></iframe>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span class="footer-brand">interdimensional<span>JS</span></span>
+        <p>Procedural 3D modeling, rigging, and animation in the browser. Licensed under AGPL-3.0.</p>
+        <div class="footer-links">
+          <a href="#features">Features</a>
+          <a href="#quickstart">Quick start</a>
+          <a href="./studio.html">Studio</a>
+          <a href="https://github.com" target="_blank" rel="noreferrer">GitHub ↗</a>
+        </div>
+      </div>
+    </footer>
   </body>
 </html>
