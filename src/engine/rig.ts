@@ -204,6 +204,12 @@ export interface IkChainSpec {
   iterations?: number;
   /** Convergence distance in metres (default 0.005). */
   tolerance?: number;
+  /**
+   * Optional pole point in rig-root local space. For chains with at least two
+   * bones, the middle joint (e.g. knee/elbow) is biased toward this point so
+   * the limb bends in a stable plane instead of rolling inward.
+   */
+  pole?: Vec3;
 }
 
 export interface IkChain {
@@ -215,6 +221,8 @@ export interface IkChain {
   tailLocal: THREE.Vector3;
   iterations: number;
   tolerance: number;
+  /** Optional pole point in rig-root local space. */
+  pole?: THREE.Vector3;
   restQuaternions: Map<THREE.Bone, THREE.Quaternion>;
 }
 
@@ -291,6 +299,7 @@ export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
     tailLocal,
     iterations: Math.max(1, Math.floor(spec.iterations ?? 24)),
     tolerance: Math.max(1e-4, spec.tolerance ?? 0.005),
+    pole: spec.pole ? new THREE.Vector3().fromArray(spec.pole) : undefined,
     restQuaternions,
   };
   chains.push(chain);
@@ -307,6 +316,13 @@ const _deltaWorld = new THREE.Quaternion();
 const _parentWorld = new THREE.Quaternion();
 const _localDelta = new THREE.Quaternion();
 const _inverseParent = new THREE.Quaternion();
+const _axis = new THREE.Vector3();
+const _midJoint = new THREE.Vector3();
+const _poleWorld = new THREE.Vector3();
+const _bendCurrent = new THREE.Vector3();
+const _bendTarget = new THREE.Vector3();
+const _bendCross = new THREE.Vector3();
+const _bendDelta = new THREE.Quaternion();
 
 /** Solves one IK chain in world space with cyclic coordinate descent (CCD). Returns residual error. */
 export function solveIKChain(chain: IkChain, iterations = chain.iterations): number {
@@ -346,6 +362,46 @@ export function solveIKChain(chain: IkChain, iterations = chain.iterations): num
     }
     root.updateMatrixWorld(true);
     last.localToWorld(_effector.copy(chain.tailLocal));
+
+    if (chain.pole && chain.bones.length >= 2) {
+      const rootBone = chain.bones[0];
+      const midBone = chain.bones[1];
+      rootBone.getWorldPosition(_joint);
+      midBone.getWorldPosition(_midJoint);
+      _axis.subVectors(_effector, _joint);
+      const axisLen = _axis.length();
+      if (axisLen > 1e-7) {
+        _axis.divideScalar(axisLen);
+        _poleWorld.copy(chain.pole);
+        if (chain.target.parent) chain.target.parent.localToWorld(_poleWorld);
+
+        // Project the current middle joint and the pole point onto the plane
+        // perpendicular to the root->effector axis.
+        _bendCurrent.subVectors(_midJoint, _joint);
+        _bendCurrent.addScaledVector(_axis, -_bendCurrent.dot(_axis));
+        _bendTarget.subVectors(_poleWorld, _joint);
+        _bendTarget.addScaledVector(_axis, -_bendTarget.dot(_axis));
+        if (_bendCurrent.lengthSq() > 1e-10 && _bendTarget.lengthSq() > 1e-10) {
+          _bendCurrent.normalize();
+          _bendTarget.normalize();
+          _bendCross.crossVectors(_bendCurrent, _bendTarget);
+          const angle = Math.atan2(_axis.dot(_bendCross), _bendCurrent.dot(_bendTarget));
+          _bendDelta.setFromAxisAngle(_axis, angle);
+          if (rootBone.parent) {
+            rootBone.parent.getWorldQuaternion(_parentWorld);
+            _inverseParent.copy(_parentWorld).invert();
+            _localDelta.copy(_inverseParent).multiply(_bendDelta).multiply(_parentWorld);
+          } else {
+            _localDelta.copy(_bendDelta);
+          }
+          rootBone.quaternion.premultiply(_localDelta).normalize();
+          rootBone.updateMatrixWorld(true);
+          root.updateMatrixWorld(true);
+          last.localToWorld(_effector.copy(chain.tailLocal));
+        }
+      }
+    }
+
     error = _effector.distanceTo(_target);
     if (error <= chain.tolerance) break;
   }
