@@ -22,3 +22,19 @@ This project uses the following open-source packages:
 | `typescript` | 7.1.2 | Apache-2.0 |
 | `vite` | 7.3.8 | MIT |
 | `zod` | 4.6.7 | MIT |
+
+## Bundled textures (CC0 1.0 Public Domain)
+
+The following 1K PBR texture sets are committed under `public/textures/cc0/`
+and are loaded by `mat.pbrFromCC0(preset)`. They originate from
+[ambientCG](https://ambientcg.com/) and are released under the **CC0 1.0
+Universal Public Domain Dedication** (no attribution required; credited here
+as a courtesy):
+
+| Preset | ambientCG asset | Files | License |
+| :--- | :--- | :--- | :--- |
+| `metal` | Metal032 | `public/textures/cc0/metal/Metal032_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `wood` | Wood066 | `public/textures/cc0/wood/Wood066_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `stone` | Rock035 | `public/textures/cc0/stone/Rock035_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+
+CC0 1.0 deed: https://creativecommons.org/publicdomain/zero/1.0/

@@ -79,6 +79,18 @@ geo.smooth(geometry, creaseDeg?); geo.dispose(geometry);
 
 // mat: PBR presets; options = THREE.MeshStandardMaterialParameters (color may also be passed in options).
 mat.pbr(color?, options?); mat.metal(color?, options?); mat.plastic(color?, options?); mat.glow(color?, intensity?, options?);
+// Procedural DataTexture maps (DOM-free): each returns { map, normalMap, roughnessMap, dispose() }.
+mat.woodGrain({ size?, seed?, repeat?, rings?, light?, dark? });
+mat.brushedMetal({ size?, seed?, repeat?, color? }); mat.weatheredMetal({ size?, seed?, repeat?, color?, weather? });
+mat.metalTexture({ brushed?, weather?, ... }); mat.noiseMaps({ algorithm?: 'perlin'|'simplex', octaves?, frequency?, low?, high? });
+mat.grid({ cells?, lineWidth?, base?, line? }); mat.checker({ cells?, base?, line? }); mat.noiseTexture(options?);
+// Ready-made PBR materials wrapping those maps.
+mat.proceduralWood(options?); mat.proceduralMetal(options?); mat.proceduralWeatheredMetal(options?);
+mat.proceduralNoise(options?); mat.proceduralGrid(options?); mat.proceduralChecker(options?);
+// Committed CC0 1K PBR sets from public/textures/cc0/{metal,wood,stone}/ (textures load asynchronously).
+mat.pbrFromCC0('metal' | 'wood' | 'stone', { repeat?, normalScale?, color?, metalness?, roughness? }?);
+// Custom GLSL material; uniform values are auto-wrapped into THREE.IUniform entries.
+mat.customShader({ vertexShader, fragmentShader, uniforms?, side?, transparent?, depthWrite?, name? });
 // csg: baked geometries in a shared space; returns a new BufferGeometry.
 csg.union(base, ...tools); csg.subtract(base, ...tools); csg.intersect(base, ...tools);
 
@@ -121,6 +133,28 @@ export default async function ({ studio, geo, mat, rig, anim }: StudioContext) {
     anim.rotationTrack('arm', [[0, [0, 0, 0]], [0.4, [0, 0, 28]], [0.8, [0, 0, -28]], [1.2, [0, 0, 28]], [1.6, [0, 0, 0]]]),
     anim.positionTrack('root', [[0, [0, 0.5, 0]], [0.8, [0, 0.6, 0]], [1.6, [0, 0.5, 0]]]),
   ]));
+}
+```
+
+## Quick material test (CC0 PBR, procedural maps, custom shader)
+
+```ts
+export default async function ({ studio, geo, mat }: StudioContext) {
+  const cc0 = [
+    mat.pbrFromCC0('metal', { repeat: 2 }),
+    mat.pbrFromCC0('wood', { repeat: 2 }),
+    mat.pbrFromCC0('stone', { repeat: 2 }),
+  ];
+  cc0.forEach((m, i) => m.name = ['CC0 Metal', 'CC0 Wood', 'CC0 Stone'][i]);
+  cc0.forEach((m, i) => studio.mesh(geo.roundedBox(1, 1, 1, 0.12, { position: [i * 1.4 - 1.4, 0.5, 0] }), m, `CC0_${i}`));
+
+  studio.mesh(geo.sphere(0.5, { position: [-1.4, 1.7, 0] }), mat.proceduralWood({ repeat: 2 }), 'ProceduralWood');
+  const shader = mat.customShader({
+    vertexShader: 'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float time; varying vec3 vPos; void main(){ gl_FragColor = vec4(0.5 + 0.5 * sin(vPos.y * 6.0 + time), 0.4, 0.9, 1.0); }',
+    uniforms: { time: 0.5 },
+  });
+  studio.mesh(geo.torus(0.4, 0.14, { position: [1.4, 1.7, 0] }), shader, 'CustomShaderRing');
 }
 ```
 
