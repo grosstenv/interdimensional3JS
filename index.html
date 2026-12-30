@@ -31,7 +31,7 @@
           <a href="#features">Features</a>
           <a href="#examples">Examples</a>
           <a href="#quickstart">Quick start</a>
-          <a href="#live-demo">Live studio</a>
+          <a class="nav-live" href="#live-demo">Live studio</a>
           <a class="nav-github" href="https://github.com/grosstenv/interdimensional3JS" target="_blank" rel="noreferrer">GitHub ↗</a>
         </nav>
       </div>
@@ -49,8 +49,8 @@
               through the same viewport.
             </p>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="#live-demo">Try Live Studio Below ↓</a>
-              <a class="btn btn-secondary" href="./studio.html">Open Fullscreen Studio ↗</a>
+              <a class="btn btn-primary desktop-live-cta" href="#live-demo">Try Live Studio Below ↓</a>
+              <a class="btn btn-secondary desktop-studio-link" href="./studio.html">Open Fullscreen Studio ↗</a>
               <a class="btn btn-ghost" href="https://github.com/grosstenv/interdimensional3JS" target="_blank" rel="noreferrer">GitHub ↗</a>
             </div>
             <ul class="hero-meta" aria-label="Highlights">
@@ -250,7 +250,7 @@
           </p>
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;">
+        <div class="example-grid">
           <figure class="feature-card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
             <img
               src="./docs/examples/showcase_arcane_orrery.gif"
@@ -444,10 +444,17 @@
       <section id="live-demo" class="section live-section" aria-labelledby="live-title">
         <div class="section-head">
           <p class="section-kicker">Live demo</p>
-          <h2 id="live-title">Your studio is already loaded.</h2>
-          <p class="section-lede">
+          <h2 id="live-title">
+            <span class="live-title-desktop">Your studio is already loaded.</span>
+            <span class="live-title-mobile">Full studio on desktop.</span>
+          </h2>
+          <p class="section-lede live-lede-desktop">
             The full application is embedded below — edit the builder script, orbit the viewport,
             test gizmos, and export a model without leaving this page.
+          </p>
+          <p class="section-lede live-lede-mobile">
+            The interactive WebGL and TypeScript 3D studio is designed for desktop browsers.
+            Copy the link below to open it with a larger screen and full keyboard and GPU support.
           </p>
         </div>
 
@@ -465,11 +472,28 @@
   <strong>Live Demo Note:</strong> This hosted web demo is a lightweight preview and does not include all features. Full organic sculpting tools, close-up vision inspection, CLI, HTTP bridge, and the local <code>stdio</code> MCP server are available when running locally (<code>npm run dev</code> / <code>npm run mcp</code>).
 </div>
 <iframe
-              src="./studio.html"
+              data-src="./studio.html"
               title="interdimensional3JS Live Interactive Studio"
               allow="clipboard-write; fullscreen"
             ></iframe>
           </div>
+        </div>
+
+        <div class="live-mobile-card">
+          <div class="live-mobile-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 20h7M12 16.5V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m9.2 10.2 2 1.9-2 1.9M12.8 14h2.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <p class="section-kicker">Desktop recommended</p>
+          <h3>Interactive studio paused on mobile</h3>
+          <p class="live-mobile-copy">
+            The live WebGL/TypeScript 3D studio needs a desktop browser for keyboard-driven editing,
+            inspection, and GPU rendering. Mobile browsing stays lightweight — no studio iframe is loaded.
+          </p>
+          <div class="live-mobile-url-row">
+            <code id="mobile-studio-url">./studio.html</code>
+            <button class="copy-btn" type="button" data-copy-target="mobile-studio-url" aria-label="Copy studio URL">Copy URL</button>
+          </div>
+          <a class="live-mobile-github" href="https://github.com/grosstenv/interdimensional3JS" target="_blank" rel="noreferrer">View source on GitHub ↗</a>
         </div>
       </section>
     </main>

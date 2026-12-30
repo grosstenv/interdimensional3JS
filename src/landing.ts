@@ -26,6 +26,53 @@ async function copyText(text: string): Promise<boolean> {
   return copied;
 }
 
+const STUDIO_MOBILE_QUERY = window.matchMedia('(max-width: 768px)');
+const MOBILE_USER_AGENT = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Windows Phone/i;
+
+function isMobileDevice(): boolean {
+  return STUDIO_MOBILE_QUERY.matches || MOBILE_USER_AGENT.test(navigator.userAgent);
+}
+
+const studioFrame = document.querySelector<HTMLIFrameElement>('.live-body iframe');
+const mobileStudioUrl = document.getElementById('mobile-studio-url');
+let studioFrameLoaded = false;
+
+function syncStudioForDevice(): void {
+  const mobile = isMobileDevice();
+  document.documentElement.classList.toggle('is-mobile-device', mobile);
+
+  if (!studioFrame) return;
+
+  if (mobile) {
+    if (studioFrameLoaded) {
+      studioFrame.removeAttribute('src');
+      studioFrameLoaded = false;
+    }
+    return;
+  }
+
+  if (!studioFrameLoaded) {
+    const target = studioFrame.dataset.src;
+    if (target) {
+      studioFrame.src = target;
+      studioFrameLoaded = true;
+    }
+  }
+}
+
+if (mobileStudioUrl) {
+  try {
+    mobileStudioUrl.textContent = new URL('./studio.html', window.location.href).href;
+  } catch {
+    mobileStudioUrl.textContent = './studio.html';
+  }
+}
+
+syncStudioForDevice();
+if (typeof STUDIO_MOBILE_QUERY.addEventListener === 'function') {
+  STUDIO_MOBILE_QUERY.addEventListener('change', syncStudioForDevice);
+}
+
 const resetTimers = new WeakMap<HTMLButtonElement, number>();
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-target]')) {
