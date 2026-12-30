@@ -164,11 +164,11 @@ export default async function ({ studio, geo, mat, rig, anim }: StudioContext) {
   studio.clips.push(
     anim.clip('Walk', 1.6, [
       anim.positionTrack('hips', [
-        [0, [0, 0.95, 0]],
-        [0.4, [0, 0.985, 0]],
-        [0.8, [0, 0.95, 0]],
-        [1.2, [0, 0.985, 0]],
-        [1.6, [0, 0.95, 0]],
+        [0, [0, 0.92, 0]],
+        [0.4, [0, 0.94, 0]],
+        [0.8, [0, 0.92, 0]],
+        [1.2, [0, 0.94, 0]],
+        [1.6, [0, 0.92, 0]],
       ]),
       anim.ikTargetTrack(legL.targetName, [
         [0, [0.2, 0.08, -0.14]],
@@ -185,24 +185,24 @@ export default async function ({ studio, geo, mat, rig, anim }: StudioContext) {
         [1.6, [-0.2, 0.08, 0.16]],
       ]),
       anim.rotationTrack('upperArmL', [
-        [0, [18, 0, 0]],
-        [0.8, [-22, 0, 0]],
-        [1.6, [18, 0, 0]],
-      ]),
-      anim.rotationTrack('upperArmR', [
-        [0, [-22, 0, 0]],
-        [0.8, [18, 0, 0]],
-        [1.6, [-22, 0, 0]],
-      ]),
-      anim.rotationTrack('lowerArmL', [
         [0, [-18, 0, 0]],
-        [0.8, [-30, 0, 0]],
+        [0.8, [22, 0, 0]],
         [1.6, [-18, 0, 0]],
       ]),
-      anim.rotationTrack('lowerArmR', [
+      anim.rotationTrack('upperArmR', [
+        [0, [22, 0, 0]],
+        [0.8, [-18, 0, 0]],
+        [1.6, [22, 0, 0]],
+      ]),
+      anim.rotationTrack('lowerArmL', [
         [0, [-30, 0, 0]],
         [0.8, [-18, 0, 0]],
         [1.6, [-30, 0, 0]],
+      ]),
+      anim.rotationTrack('lowerArmR', [
+        [0, [-18, 0, 0]],
+        [0.8, [-30, 0, 0]],
+        [1.6, [-18, 0, 0]],
       ]),
       anim.rotationTrack('head', [
         [0, [0, 0, 0]],

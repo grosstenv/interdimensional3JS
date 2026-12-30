@@ -198,16 +198,16 @@ export interface IkChainSpec {
   bones: string[];
   /** Optional explicit target object name (default `ikTarget_<name>`). */
   targetName?: string;
-  /** Initial target position in rig-root local space (default [0, 0, 0]). */
+  /** Initial target position in rig rest space (default [0, 0, 0]). */
   target?: Vec3;
   /** Maximum solver iterations (default 24). */
   iterations?: number;
   /** Convergence distance in metres (default 0.005). */
   tolerance?: number;
   /**
-   * Optional pole point in rig-root local space. For chains with at least two
-   * bones, the middle joint (e.g. knee/elbow) is biased toward this point so
-   * the limb bends in a stable plane instead of rolling inward.
+   * Optional pole point in rig rest space. For chains with at least two bones,
+   * the middle joint (e.g. knee/elbow) is biased toward this point so the limb
+   * bends in a stable plane instead of rolling inward.
    */
   pole?: Vec3;
 }
@@ -215,13 +215,13 @@ export interface IkChainSpec {
 export interface IkChain {
   name: string;
   bones: THREE.Bone[];
-  /** Hidden target Object3D (child of rig.root), animated by `anim.ikTargetTrack`. */
+  /** Hidden target Object3D (sibling of rig.root, in rig rest space), animated by `anim.ikTargetTrack`. */
   target: THREE.Object3D;
   targetName: string;
   tailLocal: THREE.Vector3;
   iterations: number;
   tolerance: number;
-  /** Optional pole point in rig-root local space. */
+  /** Optional pole point in rig rest space. */
   pole?: THREE.Vector3;
   restQuaternions: Map<THREE.Bone, THREE.Quaternion>;
 }
@@ -247,10 +247,12 @@ export function collectIKChains(root: THREE.Object3D): IkChain[] {
 
 /**
  * Registers an IK chain on a rig and creates its animatable target object.
- * The target is added under `rig.root` as a hidden Object3D tagged with
- * `userData.ikTarget`; animate it with `anim.ikTargetTrack(targetName, keys)`.
- * Solve with `rig.applyIK(root)` or let exporters bake it into standard bone
- * quaternion keyframes.
+ * The target is added as a sibling of `rig.root` (in the rig's rest/scene
+ * space) as a hidden Object3D tagged with `userData.ikTarget`, so target
+ * coordinates match geometry and pole coordinates and do not inherit the root
+ * bone's offset or animated motion. Animate it with
+ * `anim.ikTargetTrack(targetName, keys)`. Solve with `rig.applyIK(root)` or let
+ * exporters bake it into standard bone quaternion keyframes.
  */
 export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
   if (!spec.name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(spec.name)) {
@@ -276,7 +278,8 @@ export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
     throw new Error(`IK chain "${spec.name}" already exists on this rig.`);
   }
   const targetName = spec.targetName?.trim() || `ikTarget_${spec.name}`;
-  if (rig.root.getObjectByName(targetName)) {
+  const targetParent = rig.root.parent ?? rig.root;
+  if (targetParent.getObjectByName(targetName)) {
     throw new Error(`IK target name "${targetName}" is already used in the rig.`);
   }
   const target = new THREE.Object3D();
@@ -284,7 +287,7 @@ export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
   if (spec.target) target.position.fromArray(spec.target);
   target.visible = false;
   target.userData.ikTarget = spec.name;
-  rig.root.add(target);
+  targetParent.add(target);
 
   rig.root.updateMatrixWorld(true);
   const restQuaternions = new Map<THREE.Bone, THREE.Quaternion>();
@@ -323,17 +326,103 @@ const _bendCurrent = new THREE.Vector3();
 const _bendTarget = new THREE.Vector3();
 const _bendCross = new THREE.Vector3();
 const _bendDelta = new THREE.Quaternion();
+const _segLocal = new THREE.Vector3();
+const _segDir = new THREE.Vector3();
+const _zeroDir = new THREE.Vector3();
+const _zeroWorldQ = new THREE.Quaternion();
+const _desiredWorldQ = new THREE.Quaternion();
+
+/**
+ * Analytic two-bone solve with a pole vector. Places the middle joint in the
+ * root/pole plane without introducing a 180° roll flip around the limb axis.
+ */
+function solveTwoBonePole(chain: IkChain): number {
+  const rootBone = chain.bones[0];
+  const midBone = chain.bones[1];
+  const last = midBone;
+  const l1 = midBone.position.length();
+  const l2 = chain.tailLocal.length();
+  if (l1 < 1e-6 || l2 < 1e-6) return Number.POSITIVE_INFINITY;
+
+  rootBone.getWorldPosition(_joint);
+  _axis.subVectors(_target, _joint);
+  const dist = _axis.length();
+  if (dist < 1e-7) return dist;
+  _axis.divideScalar(dist);
+
+  const minReach = Math.abs(l1 - l2) + 1e-4;
+  const maxReach = l1 + l2 - 1e-4;
+  const reach = THREE.MathUtils.clamp(dist, minReach, maxReach);
+
+  _poleWorld.copy(chain.pole!);
+  if (chain.target.parent) chain.target.parent.localToWorld(_poleWorld);
+  _bendTarget.subVectors(_poleWorld, _joint);
+  _bendTarget.addScaledVector(_axis, -_bendTarget.dot(_axis));
+  if (_bendTarget.lengthSq() < 1e-10) {
+    midBone.getWorldPosition(_midJoint);
+    _bendTarget.subVectors(_midJoint, _joint);
+    _bendTarget.addScaledVector(_axis, -_bendTarget.dot(_axis));
+  }
+  if (_bendTarget.lengthSq() < 1e-10) {
+    _bendTarget.set(0, 0, 1).addScaledVector(_axis, -_axis.z);
+    if (_bendTarget.lengthSq() < 1e-10) _bendTarget.set(1, 0, 0).addScaledVector(_axis, -_axis.x);
+  }
+  _bendTarget.normalize();
+
+  const along = (l1 * l1 - l2 * l2 + reach * reach) / (2 * reach);
+  const bend = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+  _midJoint.copy(_joint).addScaledVector(_axis, along).addScaledVector(_bendTarget, bend);
+  _effector.copy(_joint).addScaledVector(_axis, reach);
+
+  // Orient the upper bone using the minimal rotation from its rest-aligned direction.
+  const upperRest = chain.restQuaternions.get(rootBone) ?? rootBone.quaternion;
+  if (rootBone.parent) rootBone.parent.getWorldQuaternion(_parentWorld);
+  else _parentWorld.identity();
+  _zeroWorldQ.copy(_parentWorld).multiply(upperRest);
+  _segLocal.copy(midBone.position).normalize();
+  _zeroDir.copy(_segLocal).applyQuaternion(_zeroWorldQ);
+  _segDir.subVectors(_midJoint, _joint).normalize();
+  _deltaWorld.setFromUnitVectors(_zeroDir, _segDir);
+  _desiredWorldQ.copy(_deltaWorld).multiply(_zeroWorldQ);
+  _inverseParent.copy(_parentWorld).invert();
+  rootBone.quaternion.copy(_inverseParent).multiply(_desiredWorldQ).normalize();
+  rootBone.updateMatrixWorld(true);
+
+  // Orient the lower bone from the posed upper bone toward the ankle/end.
+  rootBone.getWorldQuaternion(_parentWorld);
+  const lowerRest = chain.restQuaternions.get(midBone) ?? midBone.quaternion;
+  _zeroWorldQ.copy(_parentWorld).multiply(lowerRest);
+  _zeroDir.copy(chain.tailLocal).normalize().applyQuaternion(_zeroWorldQ);
+  _segDir.subVectors(_effector, _midJoint).normalize();
+  _deltaWorld.setFromUnitVectors(_zeroDir, _segDir);
+  _desiredWorldQ.copy(_deltaWorld).multiply(_zeroWorldQ);
+  _inverseParent.copy(_parentWorld).invert();
+  midBone.quaternion.copy(_inverseParent).multiply(_desiredWorldQ).normalize();
+  midBone.updateMatrixWorld(true);
+
+  last.localToWorld(_effector.copy(chain.tailLocal));
+  return _effector.distanceTo(_target);
+}
 
 /** Solves one IK chain in world space with cyclic coordinate descent (CCD). Returns residual error. */
 export function solveIKChain(chain: IkChain, iterations = chain.iterations): number {
   const last = chain.bones[chain.bones.length - 1];
-  chain.target.updateWorldMatrix(true, false);
-  chain.target.getWorldPosition(_target);
-  let lastBone = chain.bones[0];
-  for (const bone of chain.bones) lastBone = bone;
-  let root: THREE.Object3D = lastBone;
+  let rigRoot: THREE.Object3D = chain.bones[0];
+  while (rigRoot.parent && (rigRoot.parent as THREE.Bone).isBone) rigRoot = rigRoot.parent;
+  if (rigRoot.parent && chain.target.parent === rigRoot) {
+    // Chain registered before the rig root was added to a scene: move the
+    // target up to share the rig root's parent space.
+    rigRoot.parent.add(chain.target);
+  }
+  let root: THREE.Object3D = last;
   while (root.parent) root = root.parent;
   root.updateMatrixWorld(true);
+  chain.target.updateWorldMatrix(true, false);
+  chain.target.getWorldPosition(_target);
+
+  if (chain.pole && chain.bones.length === 2) {
+    return solveTwoBonePole(chain);
+  }
 
   let error = Number.POSITIVE_INFINITY;
   for (let iteration = 0; iteration < iterations; iteration++) {
