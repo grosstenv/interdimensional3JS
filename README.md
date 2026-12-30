@@ -13,12 +13,12 @@ interdimensional3JS is a browser-native, AI-friendly 3D modeling, rigging, and a
 - **Live viewport:** PBR preview lighting and shadows, orbit/pan/zoom, click selection, move/rotate/scale gizmo for meshes, groups, and bones, skeleton/grid/wireframe helpers, preset views (perspective, front, side, top), and frame-selection shortcuts.
 - **Script-first modeling:** in-browser TypeScript transpilation with a CodeMirror editor. Compile errors leave the current scene untouched; runtime errors roll back to the last good build.
 - **Procedural & organic sculpting toolkit:** transformed primitives, multi-brush vertex sculpting (`geo.sculpt` with clay/inflate/flatten/pinch/smooth/crease & symmetry), mesh modifiers (`geo.deform`: bend, twist, taper, wave), deterministic surface noise (`geo.noise`), `geo.lathe`, `geo.tube` with radial tapering, `geo.extrude`, `geo.subdivide`, smoothed normals, CSG union/subtract/intersect, PBR material presets, and exportable lights.
-- **Materials & shaders:** DOM-free procedural DataTexture generators (wood grain, brushed/weathered metal, Perlin/simplex noise, grid/checker) with automatic normal and roughness maps, committed CC0 1K PBR presets (`mat.pbrFromCC0('metal' | 'wood' | 'stone')`), and custom GLSL materials (`mat.customShader`).
+- **Materials & shaders:** DOM-free procedural DataTexture generators (wood grain, brushed/weathered metal, Perlin/simplex noise, grid/checker) with automatic normal and roughness maps, 12 committed ambientCG CC0 1K PBR presets (`metal`, `wood`, `stone`, `fabric`, `brick`, `ground`, `concrete`, `marble`, `leather`, `tiles`, `painted_metal`, `roof`) via `mat.pbrFromCC0(...)`, and custom GLSL materials (`mat.customShader`).
 - **Rigging and animation:** named bone hierarchies, automatic proximity skinning (or rigid bone binding), quaternion/position/scale keyframes, looping clips, CCD inverse kinematics with animatable target gizmos baked into GLB, optional secondary-motion physics preview, and a timeline with transport, scrubbing, speed, and loop controls.
 - **Geometric self-check:** automated floating-part, overlap, and balance diagnostics exposed in the Inspector, `agent inspect --self-check`, and the MCP `inspect` tool.
 - **Scene panels:** hierarchy tree, inspector for transforms, materials, and lights, and an animation timeline.
 - **Exports:** binary glTF (`.glb` with skeleton and selected clips), Wavefront OBJ (static pose), and standalone Three.js TypeScript (`createModel()`), downloadable from the topbar.
-- **Example templates:** topbar **Template** selector with six new categorized examples (low-poly IK knight, hydraulic IK arm, sci-fi rover, modular clock tower, sci-fi crate, stylized tree) plus the built-in Spark robot demo.
+- **Example templates:** topbar **Template** selector with seven categorized examples (flagship Arcane Orrery, low-poly IK knight, hydraulic IK arm, sci-fi rover, modular clock tower, sci-fi crate, stylized tree) plus the built-in Spark robot demo.
 - **Built-in demo "Spark":** a procedural, CSG-sculpted, skinned robot with a 17-bone rig and `Idle`/`Wave` clips.
 - **Agent bridge and CLI:** a long-poll bridge inside the Vite dev server plus a command-line client for building scripts, inspecting scenes, capturing clean multi-angle & close-up (`--focus` / `--zoom`) screenshots, and exporting files from the same live studio.
 
@@ -71,7 +71,7 @@ When a studio tab is open in a browser, the CLI drives that live instance. Other
 | `src/ui/` | `StudioApp` shell and panels: CodeMirror editor, Three.js viewport (rendering, picking, gizmo, helpers, clean captures), hierarchy, inspector, timeline, and topbar. |
 | `src/bridge/` | Browser-side `AgentClient` and shared bridge protocol types. |
 | `scripts/` | Vite dev-server agent bridge middleware (`vite-agent-bridge.ts`) and the CLI (`agent.ts`). |
-| `src/examples/` | Seven builder-script templates: the built-in Spark robot plus six categorized procedural, CC0 PBR, and IK-rigged examples. |
+| `src/examples/` | Eight builder-script templates: the built-in Spark robot plus seven categorized procedural, CC0 PBR, and IK-rigged examples, including the flagship Arcane Orrery showcase. |
 
 Builder scripts export an async function receiving `{ studio, THREE, geo, mat, csg, rig, anim, physics }`. `Studio` owns an exportable `root` group and animation `clips`; UI panels and the agent bridge attach to its change events, so script runs, reset, and rollback all update one canvas. The viewport keeps preview lights, grid, helpers, and capture logic outside the asset root so exported and captured output contains only the authored scene.
 
@@ -81,6 +81,7 @@ Choose any template from the topbar **Template** menu, or run its script with `n
 
 | Template | Category | Preview |
 | :--- | :--- | :--- |
+| [Arcane Orrery Showcase](src/examples/showcase_arcane_orrery.ts) — all 9 new CC0 PBR sets + wood, CSG arcade temple, sculpted reliefs, GLSL energy core, planetary gears, and an IK arm. | Architecture & Props | [![Arcane Orrery](docs/examples/showcase_arcane_orrery.png)](docs/examples/showcase_arcane_orrery.gif) · [animated GIF](docs/examples/showcase_arcane_orrery.gif) |
 | [Low-Poly Knight](src/examples/char_lowpoly_knight.ts) — rigid faceted armor and a two-leg CCD IK walk cycle. | Characters & Robots | ![Low-poly knight](docs/examples/char_lowpoly_knight.png?v=2) |
 | [Sci-Fi Rover](src/examples/vehicle_rover.ts) — four-wheel rover with suspension arms and a rolling animation. | Vehicles & Machines | ![Sci-fi rover](docs/examples/vehicle_rover.png) |
 | [Hydraulic Arm](src/examples/mech_hydraulic_arm.ts) — 4-axis industrial arm driven by an animated CCD IK target. | Vehicles & Machines | ![Hydraulic arm](docs/examples/mech_hydraulic_arm.png) |

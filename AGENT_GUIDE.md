@@ -33,6 +33,7 @@ The topbar **Template** menu loads any script under `src/examples/` into the edi
 | `src/examples/char_lowpoly_knight.ts` | Characters & Robots | Faceted armor plates, rigid skinning, two CCD IK leg chains and a walk cycle. |
 | `src/examples/vehicle_rover.ts` | Vehicles & Machines | Grounded chassis, cabin, headlamps, suspension arms and a rolling wheel clip. |
 | `src/examples/mech_hydraulic_arm.ts` | Vehicles & Machines | 4-axis industrial arm driven by a CCD IK target track. |
+| `src/examples/showcase_arcane_orrery.ts` | Architecture & Props | Flagship showcase: all 9 new CC0 PBR sets + wood, CSG-boolean arcade temple, sculpted marble reliefs, custom GLSL energy core, rotating planetary gears, CCD-IK arm, and a 3.0s `Showcase` turntable loop. |
 | `src/examples/arch_modular_tower.ts` | Architecture & Props | CC0 stone and wood PBR sets, clock face, buttresses and a ticking minute hand. |
 | `src/examples/prop_sci_fi_crate.ts` | Architecture & Props | CC0 metal PBR crate with a hinged lid group and open/close animation. |
 | `src/examples/nature_stylized_tree.ts` | Nature | CC0 wood/stone PBR, noisy low-poly canopy and a custom GLSL wind-sway shader. |
@@ -108,8 +109,10 @@ mat.grid({ cells?, lineWidth?, base?, line? }); mat.checker({ cells?, base?, lin
 // Ready-made PBR materials wrapping those maps.
 mat.proceduralWood(options?); mat.proceduralMetal(options?); mat.proceduralWeatheredMetal(options?);
 mat.proceduralNoise(options?); mat.proceduralGrid(options?); mat.proceduralChecker(options?);
-// Committed CC0 1K PBR sets from public/textures/cc0/{metal,wood,stone}/ (textures load asynchronously).
-mat.pbrFromCC0('metal' | 'wood' | 'stone', { repeat?, normalScale?, color?, metalness?, roughness? }?);
+// Committed CC0 1K PBR sets from public/textures/cc0/<preset>/ (textures load asynchronously).
+// Presets: 'metal' | 'wood' | 'stone' | 'fabric' | 'brick' | 'ground' | 'concrete' |
+//          'marble' | 'leather' | 'tiles' | 'painted_metal' | 'roof'.
+mat.pbrFromCC0(preset, { repeat?, normalScale?, color?, metalness?, roughness? }?);
 // Custom GLSL material; uniform values are auto-wrapped into THREE.IUniform entries.
 mat.customShader({ vertexShader, fragmentShader, uniforms?, side?, transparent?, depthWrite?, name? });
 // csg: baked geometries in a shared space; returns a new BufferGeometry.
@@ -239,8 +242,10 @@ export default async function ({ studio, geo, mat }: StudioContext) {
     mat.pbrFromCC0('metal', { repeat: 2 }),
     mat.pbrFromCC0('wood', { repeat: 2 }),
     mat.pbrFromCC0('stone', { repeat: 2 }),
+    mat.pbrFromCC0('marble', { repeat: 2 }),
+    mat.pbrFromCC0('brick', { repeat: 2 }),
   ];
-  cc0.forEach((m, i) => m.name = ['CC0 Metal', 'CC0 Wood', 'CC0 Stone'][i]);
+  cc0.forEach((m, i) => m.name = ['CC0 Metal', 'CC0 Wood', 'CC0 Stone', 'CC0 Marble', 'CC0 Brick'][i]);
   cc0.forEach((m, i) => studio.mesh(geo.roundedBox(1, 1, 1, 0.12, { position: [i * 1.4 - 1.4, 0.5, 0] }), m, `CC0_${i}`));
 
   studio.mesh(geo.sphere(0.5, { position: [-1.4, 1.7, 0] }), mat.proceduralWood({ repeat: 2 }), 'ProceduralWood');

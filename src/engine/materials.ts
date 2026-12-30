@@ -560,7 +560,19 @@ export function proceduralChecker(options: ProceduralMaterialOptions & GridTextu
 // CC0 PBR texture loader
 // ---------------------------------------------------------------------------
 
-export type CC0PresetName = 'metal' | 'wood' | 'stone';
+export type CC0PresetName =
+  | 'metal'
+  | 'wood'
+  | 'stone'
+  | 'fabric'
+  | 'brick'
+  | 'ground'
+  | 'concrete'
+  | 'marble'
+  | 'leather'
+  | 'tiles'
+  | 'painted_metal'
+  | 'roof';
 
 export interface CC0PresetFile {
   folder: string;
@@ -597,6 +609,78 @@ export const CC0_PRESETS: Record<CC0PresetName, CC0PresetFile> = {
     defaultMetalness: 0,
     defaultRoughness: 1,
   },
+  fabric: {
+    folder: 'fabric',
+    color: 'Fabric026_1K-JPG_Color.jpg',
+    normal: 'Fabric026_1K-JPG_NormalGL.jpg',
+    roughness: 'Fabric026_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
+  brick: {
+    folder: 'brick',
+    color: 'Bricks059_1K-JPG_Color.jpg',
+    normal: 'Bricks059_1K-JPG_NormalGL.jpg',
+    roughness: 'Bricks059_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
+  ground: {
+    folder: 'ground',
+    color: 'Ground037_1K-JPG_Color.jpg',
+    normal: 'Ground037_1K-JPG_NormalGL.jpg',
+    roughness: 'Ground037_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
+  concrete: {
+    folder: 'concrete',
+    color: 'Concrete034_1K-JPG_Color.jpg',
+    normal: 'Concrete034_1K-JPG_NormalGL.jpg',
+    roughness: 'Concrete034_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
+  marble: {
+    folder: 'marble',
+    color: 'Marble012_1K-JPG_Color.jpg',
+    normal: 'Marble012_1K-JPG_NormalGL.jpg',
+    roughness: 'Marble012_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
+  leather: {
+    folder: 'leather',
+    color: 'Leather037_1K-JPG_Color.jpg',
+    normal: 'Leather037_1K-JPG_NormalGL.jpg',
+    roughness: 'Leather037_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
+  tiles: {
+    folder: 'tiles',
+    color: 'Tiles074_1K-JPG_Color.jpg',
+    normal: 'Tiles074_1K-JPG_NormalGL.jpg',
+    roughness: 'Tiles074_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
+  painted_metal: {
+    folder: 'painted_metal',
+    color: 'PaintedMetal004_1K-JPG_Color.jpg',
+    normal: 'PaintedMetal004_1K-JPG_NormalGL.jpg',
+    roughness: 'PaintedMetal004_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0.25,
+    defaultRoughness: 1,
+  },
+  roof: {
+    folder: 'roof',
+    color: 'RoofingTiles010_1K-JPG_Color.jpg',
+    normal: 'RoofingTiles010_1K-JPG_NormalGL.jpg',
+    roughness: 'RoofingTiles010_1K-JPG_Roughness.jpg',
+    defaultMetalness: 0,
+    defaultRoughness: 1,
+  },
 };
 
 export interface CC0PbrOptions extends Omit<PbrOptions, 'map' | 'normalMap' | 'roughnessMap' | 'normalScale'> {
@@ -611,9 +695,10 @@ function publicAssetUrl(path: string): string {
 }
 
 /**
- * Loads a committed CC0 PBR texture preset ("metal", "wood", or "stone") into
- * a MeshStandardMaterial. Textures resolve from `public/textures/cc0/` using
- * Vite's base URL, so relative deployment subpaths keep working.
+ * Loads a committed CC0 PBR texture preset (one of the 12 `CC0PresetName`
+ * entries) into a MeshStandardMaterial. Textures resolve from
+ * `public/textures/cc0/` using Vite's base URL, so relative deployment
+ * subpaths keep working.
  */
 export function pbrFromCC0(
   presetName: CC0PresetName,

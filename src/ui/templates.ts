@@ -5,6 +5,7 @@ import armSource from '../examples/mech_hydraulic_arm.ts?raw';
 import towerSource from '../examples/arch_modular_tower.ts?raw';
 import crateSource from '../examples/prop_sci_fi_crate.ts?raw';
 import treeSource from '../examples/nature_stylized_tree.ts?raw';
+import orrerySource from '../examples/showcase_arcane_orrery.ts?raw';
 
 export type TemplateCategory =
   | 'Characters & Robots'
@@ -60,6 +61,14 @@ export const TEMPLATES: ExampleTemplate[] = [
     category: 'Vehicles & Machines',
     description: '4-axis industrial arm driven by an animated CCD IK target.',
     source: armSource,
+  },
+  {
+    id: 'showcase_arcane_orrery',
+    label: 'Arcane Orrery (Showcase)',
+    filename: 'showcase_arcane_orrery.ts',
+    category: 'Architecture & Props',
+    description: 'Flagship CC0 PBR temple with CSG arcade, GLSL core, planetary gears, and an IK arm.',
+    source: orrerySource,
   },
   {
     id: 'arch_modular_tower',

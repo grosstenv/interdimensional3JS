@@ -33,8 +33,17 @@ as a courtesy):
 
 | Preset | ambientCG asset | Files | License |
 | :--- | :--- | :--- | :--- |
-| `metal` | Metal032 | `public/textures/cc0/metal/Metal032_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
-| `wood` | Wood066 | `public/textures/cc0/wood/Wood066_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
-| `stone` | Rock035 | `public/textures/cc0/stone/Rock035_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `metal` | [Metal032](https://ambientcg.com/a/Metal032) | `public/textures/cc0/metal/Metal032_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `wood` | [Wood066](https://ambientcg.com/a/Wood066) | `public/textures/cc0/wood/Wood066_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `stone` | [Rock035](https://ambientcg.com/a/Rock035) | `public/textures/cc0/stone/Rock035_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `fabric` | [Fabric026](https://ambientcg.com/a/Fabric026) | `public/textures/cc0/fabric/Fabric026_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `brick` | [Bricks059](https://ambientcg.com/a/Bricks059) | `public/textures/cc0/brick/Bricks059_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `ground` | [Ground037](https://ambientcg.com/a/Ground037) | `public/textures/cc0/ground/Ground037_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `concrete` | [Concrete034](https://ambientcg.com/a/Concrete034) | `public/textures/cc0/concrete/Concrete034_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `marble` | [Marble012](https://ambientcg.com/a/Marble012) | `public/textures/cc0/marble/Marble012_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `leather` | [Leather037](https://ambientcg.com/a/Leather037) | `public/textures/cc0/leather/Leather037_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `tiles` | [Tiles074](https://ambientcg.com/a/Tiles074) | `public/textures/cc0/tiles/Tiles074_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `painted_metal` | [PaintedMetal004](https://ambientcg.com/a/PaintedMetal004) | `public/textures/cc0/painted_metal/PaintedMetal004_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
+| `roof` | [RoofingTiles010](https://ambientcg.com/a/RoofingTiles010) | `public/textures/cc0/roof/RoofingTiles010_1K-JPG_{Color,NormalGL,Roughness}.jpg` | CC0 1.0 |
 
 CC0 1.0 deed: https://creativecommons.org/publicdomain/zero/1.0/
