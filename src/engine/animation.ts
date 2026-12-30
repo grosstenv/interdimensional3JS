@@ -3,6 +3,8 @@ import type { Vec3 } from './geometry';
 
 export type Key = [time: number, value: Vec3];
 
+// IK target keyframes use ordinary position tracks on the hidden target object.
+
 function sorted(keys: Key[]): Key[] {
   if (keys.length === 0) throw new Error('Keyframe tracks require at least one key.');
   return [...keys].sort((a, b) => a[0] - b[0]);
@@ -48,6 +50,11 @@ export function positionTrack(target: string, keys: Key[]): THREE.VectorKeyframe
     values[index * 3 + 2] = value[2];
   });
   return new THREE.VectorKeyframeTrack(`${target}.position`, flatTimes(list), values);
+}
+
+/** Animates a rig.addIKChain target object in local space. Track path: `${target}.position`. */
+export function ikTargetTrack(target: string, keys: Key[]): THREE.VectorKeyframeTrack {
+  return positionTrack(target, keys);
 }
 
 /** Local-space scale keyframes. Track path: `${target}.scale`. */

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { generateModelCode } from './codegen';
+import { bakeIKClips } from './rig';
 
 export type ExportFormat = 'glb' | 'obj' | 'ts';
 export type ExportEncoding = 'base64' | 'utf8';
@@ -52,9 +53,10 @@ export function encodeBase64(buffer: ArrayBuffer): string {
 /** Binary glTF containing the visible asset hierarchy, skin, and selected clips. */
 export async function buildGLB(root: THREE.Object3D, clips: THREE.AnimationClip[]): Promise<ArrayBuffer> {
   const exporter = new GLTFExporter();
+  const bakedClips = bakeIKClips(root, clips);
   const result = await exporter.parseAsync(root, {
     binary: true,
-    animations: clips,
+    animations: bakedClips,
     onlyVisible: true,
     trs: true,
   });

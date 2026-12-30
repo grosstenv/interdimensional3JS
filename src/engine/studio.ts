@@ -3,6 +3,7 @@ import * as anim from './animation';
 import { csg } from './csg';
 import * as geo from './geometry';
 import * as mat from './materials';
+import * as physics from './physics';
 import * as rig from './rig';
 import { analyzeGeometry, type SelfCheckOptions, type SelfCheckReport } from './selfcheck';
 import { prepareScript } from './script';
@@ -15,6 +16,7 @@ export interface StudioContext {
   csg: typeof csg;
   rig: typeof rig;
   anim: typeof anim;
+  physics: typeof physics;
 }
 
 export interface SceneNodeInfo {
@@ -81,7 +83,7 @@ export class Studio {
   }
 
   get context(): StudioContext {
-    return { studio: this, THREE, geo, mat, csg, rig, anim };
+    return { studio: this, THREE, geo, mat, csg, rig, anim, physics };
   }
 
   add<T extends THREE.Object3D>(object: T, parent: THREE.Object3D = this.root): T {

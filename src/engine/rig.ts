@@ -186,3 +186,292 @@ export function helper(rig: Rig): THREE.SkeletonHelper {
   lines.renderOrder = 10;
   return lines;
 }
+
+// ---------------------------------------------------------------------------
+// Inverse kinematics
+// ---------------------------------------------------------------------------
+
+export interface IkChainSpec {
+  /** Unique chain name; used for the default hidden target name `ikTarget_<name>`. */
+  name: string;
+  /** Bone names ordered root-to-tip (e.g. ['upperArmL', 'lowerArmL', 'handL']). */
+  bones: string[];
+  /** Optional explicit target object name (default `ikTarget_<name>`). */
+  targetName?: string;
+  /** Initial target position in rig-root local space (default [0, 0, 0]). */
+  target?: Vec3;
+  /** Maximum solver iterations (default 24). */
+  iterations?: number;
+  /** Convergence distance in metres (default 0.005). */
+  tolerance?: number;
+}
+
+export interface IkChain {
+  name: string;
+  bones: THREE.Bone[];
+  /** Hidden target Object3D (child of rig.root), animated by `anim.ikTargetTrack`. */
+  target: THREE.Object3D;
+  targetName: string;
+  tailLocal: THREE.Vector3;
+  iterations: number;
+  tolerance: number;
+  restQuaternions: Map<THREE.Bone, THREE.Quaternion>;
+}
+
+const IK_CHAINS = new WeakMap<THREE.Object3D, IkChain[]>();
+
+/** Returns the IK chains registered on a rig root. */
+export function getIKChains(rigRoot: THREE.Object3D): IkChain[] {
+  return IK_CHAINS.get(rigRoot) ?? [];
+}
+
+/** Recursively collects every IK chain registered under a scene root. */
+export function collectIKChains(root: THREE.Object3D): IkChain[] {
+  const found: IkChain[] = [];
+  const visit = (object: THREE.Object3D): void => {
+    const chains = IK_CHAINS.get(object);
+    if (chains) found.push(...chains);
+    for (const child of object.children) visit(child);
+  };
+  visit(root);
+  return found;
+}
+
+/**
+ * Registers an IK chain on a rig and creates its animatable target object.
+ * The target is added under `rig.root` as a hidden Object3D tagged with
+ * `userData.ikTarget`; animate it with `anim.ikTargetTrack(targetName, keys)`.
+ * Solve with `rig.applyIK(root)` or let exporters bake it into standard bone
+ * quaternion keyframes.
+ */
+export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
+  if (!spec.name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(spec.name)) {
+    throw new Error(`Invalid IK chain name "${spec.name}": use letters, digits, and underscores only.`);
+  }
+  if (!spec.bones || spec.bones.length === 0) {
+    throw new Error(`IK chain "${spec.name}" requires at least one bone.`);
+  }
+  const bones = spec.bones.map((name) => {
+    const bone = rig.byName[name];
+    if (!bone) throw new Error(`IK chain "${spec.name}" references unknown bone "${name}".`);
+    return bone;
+  });
+  for (let i = 1; i < bones.length; i++) {
+    if (bones[i].parent !== bones[i - 1]) {
+      throw new Error(
+        `IK chain "${spec.name}" bones must be parent-child in order: "${bones[i].name}" is not a child of "${bones[i - 1].name}".`,
+      );
+    }
+  }
+  const chains = IK_CHAINS.get(rig.root) ?? [];
+  if (chains.some((chain) => chain.name === spec.name)) {
+    throw new Error(`IK chain "${spec.name}" already exists on this rig.`);
+  }
+  const targetName = spec.targetName?.trim() || `ikTarget_${spec.name}`;
+  if (rig.root.getObjectByName(targetName)) {
+    throw new Error(`IK target name "${targetName}" is already used in the rig.`);
+  }
+  const target = new THREE.Object3D();
+  target.name = targetName;
+  if (spec.target) target.position.fromArray(spec.target);
+  target.visible = false;
+  target.userData.ikTarget = spec.name;
+  rig.root.add(target);
+
+  rig.root.updateMatrixWorld(true);
+  const restQuaternions = new Map<THREE.Bone, THREE.Quaternion>();
+  for (const bone of bones) restQuaternions.set(bone, bone.quaternion.clone());
+  const lastBone = bones[bones.length - 1];
+  const tailLocal = (rig.tails.get(lastBone.name) ?? new THREE.Vector3(0, 0.2, 0)).clone();
+  const chain: IkChain = {
+    name: spec.name,
+    bones,
+    target,
+    targetName,
+    tailLocal,
+    iterations: Math.max(1, Math.floor(spec.iterations ?? 24)),
+    tolerance: Math.max(1e-4, spec.tolerance ?? 0.005),
+    restQuaternions,
+  };
+  chains.push(chain);
+  IK_CHAINS.set(rig.root, chains);
+  return chain;
+}
+
+const _joint = new THREE.Vector3();
+const _effector = new THREE.Vector3();
+const _target = new THREE.Vector3();
+const _toEffector = new THREE.Vector3();
+const _toTarget = new THREE.Vector3();
+const _deltaWorld = new THREE.Quaternion();
+const _parentWorld = new THREE.Quaternion();
+const _localDelta = new THREE.Quaternion();
+const _inverseParent = new THREE.Quaternion();
+
+/** Solves one IK chain in world space with cyclic coordinate descent (CCD). Returns residual error. */
+export function solveIKChain(chain: IkChain, iterations = chain.iterations): number {
+  const last = chain.bones[chain.bones.length - 1];
+  chain.target.updateWorldMatrix(true, false);
+  chain.target.getWorldPosition(_target);
+  let lastBone = chain.bones[0];
+  for (const bone of chain.bones) lastBone = bone;
+  let root: THREE.Object3D = lastBone;
+  while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
+
+  let error = Number.POSITIVE_INFINITY;
+  for (let iteration = 0; iteration < iterations; iteration++) {
+    for (let i = chain.bones.length - 1; i >= 0; i--) {
+      const bone = chain.bones[i];
+      root.updateMatrixWorld(true);
+      bone.getWorldPosition(_joint);
+      last.localToWorld(_effector.copy(chain.tailLocal));
+      _toEffector.subVectors(_effector, _joint);
+      _toTarget.subVectors(_target, _joint);
+      const effLen = _toEffector.length();
+      const targetLen = _toTarget.length();
+      if (effLen < 1e-7 || targetLen < 1e-7) continue;
+      _toEffector.divideScalar(effLen);
+      _toTarget.divideScalar(targetLen);
+      _deltaWorld.setFromUnitVectors(_toEffector, _toTarget);
+      if (bone.parent) {
+        bone.parent.getWorldQuaternion(_parentWorld);
+        _inverseParent.copy(_parentWorld).invert();
+        _localDelta.copy(_inverseParent).multiply(_deltaWorld).multiply(_parentWorld);
+      } else {
+        _localDelta.copy(_deltaWorld);
+      }
+      bone.quaternion.premultiply(_localDelta).normalize();
+      bone.updateMatrixWorld(true);
+    }
+    root.updateMatrixWorld(true);
+    last.localToWorld(_effector.copy(chain.tailLocal));
+    error = _effector.distanceTo(_target);
+    if (error <= chain.tolerance) break;
+  }
+  return error;
+}
+
+/** Solves every registered IK chain in the scene using current target positions. */
+export function applyIK(root: THREE.Object3D): number {
+  const chains = collectIKChains(root);
+  if (chains.length === 0) return 0;
+  for (const chain of chains) solveIKChain(chain);
+  root.updateMatrixWorld(true);
+  return chains.length;
+}
+
+interface TransformSnapshot {
+  object: THREE.Object3D;
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  scale: THREE.Vector3;
+}
+
+function sampleTimes(clip: THREE.AnimationClip): number[] {
+  const times = new Set<number>([0, Math.max(0, clip.duration)]);
+  const duration = Math.max(clip.duration, 0.001);
+  const samples = Math.max(8, Math.min(48, Math.ceil(duration * 12)));
+  for (let i = 0; i <= samples; i++) times.add(Number(((duration * i) / samples).toFixed(5)));
+  for (const track of clip.tracks) {
+    for (let i = 0; i < track.times.length; i++) {
+      const t = track.times[i];
+      if (t >= 0 && t <= clip.duration) times.add(Number(t.toFixed(5)));
+    }
+  }
+  return [...times].sort((a, b) => a - b);
+}
+
+/**
+ * Bakes IK chains into standard bone quaternion tracks for export. The original
+ * clips are left untouched; target tracks and chain-bone tracks are replaced by
+ * baked quaternion keyframes sampled over the clip duration.
+ */
+export function bakeIKClips(root: THREE.Object3D, clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
+  const chains = collectIKChains(root);
+  if (chains.length === 0) return clips;
+  const targetNames = new Set(chains.map((chain) => chain.targetName));
+  const chainBoneNames = new Set(chains.flatMap((chain) => chain.bones.map((bone) => bone.name)));
+  const rootObject: THREE.Object3D = (() => {
+    let current: THREE.Object3D = root;
+    while (current.parent) current = current.parent;
+    return current;
+  })();
+
+  const snapshots: TransformSnapshot[] = [];
+  rootObject.traverse((object) => {
+    snapshots.push({
+      object,
+      position: object.position.clone(),
+      quaternion: object.quaternion.clone(),
+      scale: object.scale.clone(),
+    });
+  });
+  const restore = (): void => {
+    for (const snapshot of snapshots) {
+      snapshot.object.position.copy(snapshot.position);
+      snapshot.object.quaternion.copy(snapshot.quaternion);
+      snapshot.object.scale.copy(snapshot.scale);
+    }
+    rootObject.updateMatrixWorld(true);
+  };
+
+  const bakedClips: THREE.AnimationClip[] = [];
+  for (const clip of clips) {
+    const times = sampleTimes(clip);
+    const mixer = new THREE.AnimationMixer(rootObject);
+    const action = mixer.clipAction(clip);
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+
+    const values = new Map<string, Float32Array>();
+    const chainBones = new Map<string, THREE.Bone>();
+    for (const chain of chains) {
+      for (const bone of chain.bones) {
+        if (values.has(bone.name)) continue;
+        values.set(bone.name, new Float32Array(times.length * 4));
+        chainBones.set(bone.name, bone);
+      }
+    }
+
+    times.forEach((time, timeIndex) => {
+      mixer.setTime(time);
+      rootObject.updateMatrixWorld(true);
+      for (const chain of chains) {
+        for (const bone of chain.bones) {
+          const rest = chain.restQuaternions.get(bone);
+          if (rest) bone.quaternion.copy(rest);
+        }
+      }
+      rootObject.updateMatrixWorld(true);
+      for (const chain of chains) solveIKChain(chain);
+      for (const [name, bone] of chainBones) {
+        const out = values.get(name)!;
+        out[timeIndex * 4] = bone.quaternion.x;
+        out[timeIndex * 4 + 1] = bone.quaternion.y;
+        out[timeIndex * 4 + 2] = bone.quaternion.z;
+        out[timeIndex * 4 + 3] = bone.quaternion.w;
+      }
+    });
+    mixer.stopAllAction();
+    mixer.uncacheRoot(rootObject);
+
+    const keptTracks = clip.tracks.filter((track) => {
+      const dot = track.name.lastIndexOf('.');
+      const nodeName = dot >= 0 ? track.name.slice(0, dot) : track.name;
+      if (targetNames.has(nodeName)) return false;
+      if (chainBoneNames.has(nodeName)) return false;
+      return true;
+    });
+    const timeArray = new Float32Array(times);
+    for (const [name, trackValues] of values) {
+      keptTracks.push(new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, timeArray, trackValues));
+    }
+    const baked = new THREE.AnimationClip(clip.name, clip.duration, keptTracks);
+    baked.userData = { ...clip.userData };
+    bakedClips.push(baked);
+  }
+  restore();
+  return bakedClips;
+}

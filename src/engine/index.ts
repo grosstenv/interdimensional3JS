@@ -15,7 +15,25 @@ export {
 } from './exporters';
 export * as geo from './geometry';
 export * as mat from './materials';
+export * as physics from './physics';
 export * as rig from './rig';
+export {
+  addIKChain,
+  applyIK,
+  bakeIKClips,
+  collectIKChains,
+  getIKChains,
+  solveIKChain,
+  type IkChain,
+  type IkChainSpec,
+} from './rig';
+export {
+  createSecondarySimulation,
+  markBody,
+  SecondarySimulation,
+  type PhysicsBodyOptions,
+  type SecondaryPhysicsOptions,
+} from './physics';
 export * as selfcheck from './selfcheck';
 export {
   analyzeGeometry,
