@@ -18,6 +18,7 @@ interdimensional3JS is a browser-native, AI-friendly 3D modeling, rigging, and a
 - **Geometric self-check:** automated floating-part, overlap, and balance diagnostics exposed in the Inspector, `agent inspect --self-check`, and the MCP `inspect` tool.
 - **Scene panels:** hierarchy tree, inspector for transforms, materials, and lights, and an animation timeline.
 - **Exports:** binary glTF (`.glb` with skeleton and selected clips), Wavefront OBJ (static pose), and standalone Three.js TypeScript (`createModel()`), downloadable from the topbar.
+- **Example templates:** topbar **Template** selector with six new categorized examples (low-poly IK knight, hydraulic IK arm, sci-fi rover, modular clock tower, sci-fi crate, stylized tree) plus the built-in Spark robot demo.
 - **Built-in demo "Spark":** a procedural, CSG-sculpted, skinned robot with a 17-bone rig and `Idle`/`Wave` clips.
 - **Agent bridge and CLI:** a long-poll bridge inside the Vite dev server plus a command-line client for building scripts, inspecting scenes, capturing clean multi-angle & close-up (`--focus` / `--zoom`) screenshots, and exporting files from the same live studio.
 
@@ -32,7 +33,7 @@ npm run dev                       # open http://127.0.0.1:5173
 npm run build                     # type-check and production bundle
 ```
 
-Edit the builder script on the left and press **Ctrl/Cmd+Enter** or the **Run** button to rebuild. Other shortcuts: `W`/`E`/`R` switch move/rotate/scale, `F` frames the selection or scene, and `Space` toggles playback.
+Edit the builder script on the left and press **Ctrl/Cmd+Enter** or the **Run** button to rebuild. Pick one of the built-in examples from the topbar **Template** menu to load it into the editor and rebuild instantly. Other shortcuts: `W`/`E`/`R` switch move/rotate/scale, `F` frames the selection or scene, and `Space` toggles playback.
 
 ### Agent CLI in brief
 
@@ -70,9 +71,24 @@ When a studio tab is open in a browser, the CLI drives that live instance. Other
 | `src/ui/` | `StudioApp` shell and panels: CodeMirror editor, Three.js viewport (rendering, picking, gizmo, helpers, clean captures), hierarchy, inspector, timeline, and topbar. |
 | `src/bridge/` | Browser-side `AgentClient` and shared bridge protocol types. |
 | `scripts/` | Vite dev-server agent bridge middleware (`vite-agent-bridge.ts`) and the CLI (`agent.ts`). |
-| `src/examples/rigged_robot.ts` | The built-in Spark robot builder script. |
+| `src/examples/` | Seven builder-script templates: the built-in Spark robot plus six categorized procedural, CC0 PBR, and IK-rigged examples. |
 
-Builder scripts export an async function receiving `{ studio, THREE, geo, mat, csg, rig, anim }`. `Studio` owns an exportable `root` group and animation `clips`; UI panels and the agent bridge attach to its change events, so script runs, reset, and rollback all update one canvas. The viewport keeps preview lights, grid, helpers, and capture logic outside the asset root so exported and captured output contains only the authored scene.
+Builder scripts export an async function receiving `{ studio, THREE, geo, mat, csg, rig, anim, physics }`. `Studio` owns an exportable `root` group and animation `clips`; UI panels and the agent bridge attach to its change events, so script runs, reset, and rollback all update one canvas. The viewport keeps preview lights, grid, helpers, and capture logic outside the asset root so exported and captured output contains only the authored scene.
+
+## Example templates
+
+Choose any template from the topbar **Template** menu, or run its script with `npm run --silent agent -- inspect --script src/examples/<file>.ts --self-check`. Preview renders were captured with the agent CLI's `shot` command and are stored in `docs/examples/`.
+
+| Template | Category | Preview |
+| :--- | :--- | :--- |
+| [Low-Poly Knight](src/examples/char_lowpoly_knight.ts) — rigid faceted armor and a two-leg CCD IK walk cycle. | Characters & Robots | ![Low-poly knight](docs/examples/char_lowpoly_knight.png) |
+| [Sci-Fi Rover](src/examples/vehicle_rover.ts) — four-wheel rover with suspension arms and a rolling animation. | Vehicles & Machines | ![Sci-fi rover](docs/examples/vehicle_rover.png) |
+| [Hydraulic Arm](src/examples/mech_hydraulic_arm.ts) — 4-axis industrial arm driven by an animated CCD IK target. | Vehicles & Machines | ![Hydraulic arm](docs/examples/mech_hydraulic_arm.png) |
+| [Modular Clock Tower](src/examples/arch_modular_tower.ts) — CC0 stone and wood PBR masonry with a ticking clock hand. | Architecture & Props | ![Modular clock tower](docs/examples/arch_modular_tower.png) |
+| [Sci-Fi Crate](src/examples/prop_sci_fi_crate.ts) — CC0 metal PBR prop with a hinged hydraulic lid animation. | Architecture & Props | ![Sci-fi crate](docs/examples/prop_sci_fi_crate.png) |
+| [Stylized Tree](src/examples/nature_stylized_tree.ts) — noisy procedural canopy with a custom GLSL wind-sway shader. | Nature | ![Stylized tree](docs/examples/nature_stylized_tree.png) |
+
+The built-in [Spark robot](src/examples/rigged_robot.ts) remains the default starter template.
 
 ## Development and security notes
 

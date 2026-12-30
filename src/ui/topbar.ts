@@ -1,3 +1,4 @@
+import { TEMPLATES, TEMPLATE_CATEGORIES, findTemplateByFilename } from './templates';
 import { UI, modShortcut } from './strings';
 import type { CameraView, TransformMode } from './viewport';
 
@@ -16,6 +17,7 @@ export interface TopbarHandlers {
   onOpen: () => void;
   onSettings: () => void;
   onReset: () => void;
+  onTemplate: (id: string) => void;
 }
 
 const ICON = {
@@ -47,6 +49,7 @@ export class Topbar {
   private readonly undoButton: HTMLButtonElement;
   private readonly redoButton: HTMLButtonElement;
   private readonly sourceEl: HTMLElement;
+  private readonly templateSelect: HTMLSelectElement;
 
   constructor(container: HTMLElement, handlers: TopbarHandlers) {
     container.innerHTML = `
@@ -61,6 +64,12 @@ export class Topbar {
         <a class="overview-link" href="./index.html" title="${UI.topbar.overview.title}">← ${UI.topbar.overview.label}</a>
         <span class="topbar-divider" aria-hidden="true"></span>
         <div class="scene-chip" title="${UI.topbar.sourceTitle}">${ICON.code}<span class="scene-source">${UI.topbar.sourceFallback}.ts</span></div>
+        <label class="template-picker" title="${UI.topbar.template.title}">
+          <span class="template-picker-label">${UI.topbar.template.label}</span>
+          <select class="template-select" aria-label="${UI.topbar.template.aria}">
+            <option value="">${UI.topbar.template.placeholder}</option>
+          </select>
+        </label>
         <div class="topbar-stats" aria-label="${UI.topbar.stats.aria}">
           <div class="topbar-stat"><b data-stat="objects">0</b><span>${UI.topbar.stats.objects}</span></div>
           <div class="topbar-stat"><b data-stat="triangles">0</b><span>${UI.topbar.stats.triangles}</span></div>
@@ -92,6 +101,8 @@ export class Topbar {
       </header>`;
 
     this.sourceEl = container.querySelector('.scene-source') as HTMLElement;
+    this.templateSelect = container.querySelector('.template-select') as HTMLSelectElement;
+    this.populateTemplates();
     this.stats = {
       objects: container.querySelector('[data-stat="objects"]') as HTMLElement,
       triangles: container.querySelector('[data-stat="triangles"]') as HTMLElement,
@@ -132,12 +143,38 @@ export class Topbar {
     this.redoButton.addEventListener('click', () => {
       if (!this.redoButton.disabled) handlers.onRedo();
     });
+    this.templateSelect.addEventListener('change', () => {
+      if (this.templateSelect.value) handlers.onTemplate(this.templateSelect.value);
+    });
+  }
+
+  private populateTemplates(): void {
+    for (const category of TEMPLATE_CATEGORIES) {
+      const items = TEMPLATES.filter((template) => template.category === category);
+      if (items.length === 0) continue;
+      const group = document.createElement('optgroup');
+      group.label = category;
+      for (const template of items) {
+        const option = document.createElement('option');
+        option.value = template.id;
+        option.textContent = template.label;
+        option.title = template.description;
+        group.append(option);
+      }
+      this.templateSelect.append(group);
+    }
   }
 
   setSource(name: string): void {
     const display = name || UI.topbar.sourceFallback;
     this.sourceEl.textContent = display;
     this.sourceEl.title = display;
+    const template = findTemplateByFilename(name);
+    this.setTemplate(template?.id ?? '');
+  }
+
+  setTemplate(id: string): void {
+    this.templateSelect.value = id;
   }
 
   setStats(stats: TopbarStats): void {

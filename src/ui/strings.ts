@@ -61,6 +61,12 @@ export const UI = {
     brandSub: 'Studio',
     sourceTitle: 'Active builder script',
     sourceFallback: 'untitled',
+    template: {
+      label: 'Template',
+      aria: 'Load a built-in example template',
+      title: 'Load a built-in example template',
+      placeholder: 'Custom script',
+    },
     overview: {
       label: 'Overview',
       title: 'Back to the landing page',
@@ -325,6 +331,7 @@ export const UI = {
     buildFailedSceneKept: 'Build failed — the current scene was left untouched.',
     buildFailedCleared: 'Build failed — the scene was cleared.',
     demoRestored: 'Restored the built-in Spark demo.',
+    templateLoaded: (name: string) => `Loaded template: ${name}.`,
     exportEmpty: 'Nothing to export: the scene is empty.',
     undo: 'Undid last change.',
     redo: 'Redid last change.',

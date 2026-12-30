@@ -23,6 +23,26 @@ npm run --silent agent -- reset
 - `export`: `glb` carries skeleton and clips; `ts` is a standalone `createModel()` module; `obj` is static and ignores `--clip`. `--filename` overrides the embedded name; default output is the suggested filename in the current directory.
 - The CLI drives a connected interactive browser tab when present (shared scene state). Otherwise it starts the dev server if needed and runs a fresh headless Chromium per command: state is isolated, so pass `--script` for build-then-shot/export/inspect, or keep the dev server open in a browser. `--url` or `STUDIO_URL` targets another dev server. Exit code is non-zero on failed builds or commands. Use `--silent` when piping `inspect --json`.
 
+## Built-in templates
+
+The topbar **Template** menu loads any script under `src/examples/` into the editor and rebuilds the scene in one step. Each template can also be built directly with the CLI:
+
+| Script | Category | Highlights |
+| :--- | :--- | :--- |
+| `src/examples/rigged_robot.ts` | Characters & Robots | Default Spark robot; 17-bone rig, `Idle` and `Wave` clips. |
+| `src/examples/char_lowpoly_knight.ts` | Characters & Robots | Faceted armor plates, rigid skinning, two CCD IK leg chains and a walk cycle. |
+| `src/examples/vehicle_rover.ts` | Vehicles & Machines | Grounded chassis, cabin, headlamps, suspension arms and a rolling wheel clip. |
+| `src/examples/mech_hydraulic_arm.ts` | Vehicles & Machines | 4-axis industrial arm driven by a CCD IK target track. |
+| `src/examples/arch_modular_tower.ts` | Architecture & Props | CC0 stone and wood PBR sets, clock face, buttresses and a ticking minute hand. |
+| `src/examples/prop_sci_fi_crate.ts` | Architecture & Props | CC0 metal PBR crate with a hinged lid group and open/close animation. |
+| `src/examples/nature_stylized_tree.ts` | Nature | CC0 wood/stone PBR, noisy low-poly canopy and a custom GLSL wind-sway shader. |
+
+Preview renders live in `docs/examples/<name>.png`. All templates are verified with `inspect --self-check` (zero errors; remaining warnings flag intentional touching/assembly overlaps):
+
+```bash
+for f in src/examples/*.ts; do npm run --silent agent -- inspect --script "$f" --self-check; done
+```
+
 ## MCP server
 
 `npm run mcp` starts a local stdio MCP server (`scripts/mcp.ts`) wrapping the CLI with native tools:

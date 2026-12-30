@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import robotSource from '../examples/rigged_robot.ts?raw';
 import { EXPORT_EXTENSIONS, Studio, exportScene, type ExportFormat, type SceneExport } from '../engine';
 import { ScriptEditor } from './editor';
 import { HierarchyPanel } from './hierarchy';
@@ -8,11 +7,12 @@ import { InspectorPanel } from './inspector';
 import { SettingsPanel, type ShadowQuality, type SettingsState } from './settings';
 import { UI } from './strings';
 import { ThemeController, type ThemeMode } from './theme';
+import { DEFAULT_TEMPLATE, findTemplate } from './templates';
 import { TimelinePanel } from './timeline';
 import { Topbar } from './topbar';
 import { Viewport, type CameraView, type TransformMode } from './viewport';
 
-const DEMO_SOURCE_NAME = 'rigged_robot.ts';
+const DEMO_SOURCE_NAME = DEFAULT_TEMPLATE.filename;
 
 const MIME_TYPES: Record<ExportFormat, string> = {
   glb: 'model/gltf-binary',
@@ -109,7 +109,7 @@ export class StudioApp {
   constructor(container: HTMLElement, options: StudioAppOptions = {}) {
     this.container = container;
     this.theme.init();
-    this.initialCode = options.initialCode ?? robotSource;
+    this.initialCode = options.initialCode ?? DEFAULT_TEMPLATE.source;
     this.initialSource = options.initialSource ?? DEMO_SOURCE_NAME;
     this.sourceName = this.initialSource;
 
@@ -233,6 +233,9 @@ export class StudioApp {
       onSettings: () => this.settings.toggle(),
       onReset: () => {
         void this.resetDemo();
+      },
+      onTemplate: (id) => {
+        void this.loadTemplate(id);
       },
     });
 
@@ -362,6 +365,33 @@ export class StudioApp {
     } finally {
       this.running = false;
     }
+  }
+
+  /**
+   * Loads a built-in example template into the editor and rebuilds the scene.
+   * Returns a scene-kept failure when the id is unknown or a build is running.
+   */
+  async loadTemplate(id: string): Promise<RunResult> {
+    const template = findTemplate(id);
+    if (!template) {
+      const error = `Unknown template: ${id}`;
+      this.setStatus(error, 'error');
+      return { ok: false, durationMs: 0, error, outcome: 'scene-kept' };
+    }
+    if (this.running) {
+      return { ok: false, durationMs: 0, error: UI.messages.buildBusy, outcome: 'scene-kept' };
+    }
+    this.editor.setCode(template.source);
+    this.sourceName = template.filename;
+    this.editor.setSourceName(template.filename);
+    const result = await this.runScript(template.source, template.filename);
+    if (result.ok) {
+      this.topbar.setTemplate(template.id);
+      this.topbar.setView('perspective');
+      this.setView('perspective', false);
+      this.showToast(UI.messages.templateLoaded(template.label), 'info');
+    }
+    return result;
   }
 
   /** Restores the built-in Spark demo and frames it in perspective view. */
