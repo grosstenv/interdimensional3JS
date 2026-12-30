@@ -210,6 +210,19 @@ export const UI = {
     material: {
       noControls: 'This material type has no editable PBR controls.',
     },
+    selfCheck: {
+      label: 'Self-Check',
+      title: 'Run geometric self-check (floating parts, overlaps, balance)',
+      idle: 'Not run',
+      pass: 'Pass',
+      fail: 'Issues',
+      run: 'Run Check',
+      rerun: 'Re-check',
+      summary: (errors: number, warnings: number, meshes: number) =>
+        `${errors} error${errors === 1 ? '' : 's'} · ${warnings} warning${warnings === 1 ? '' : 's'} · ${plural(meshes, 'mesh', 'meshes')}`,
+      com: (x: string | number, y: string | number, z: string | number) => `COM [${x}, ${y}, ${z}]`,
+      noIssues: 'No floating parts, excessive overlaps, or balance issues detected.',
+    },
   },
   timeline: {
     eyebrow: 'Playback',
@@ -323,6 +336,10 @@ export const UI = {
     viewChanged: (label: string) => `Camera: ${label} view.`,
     wireframe: (enabled: boolean) => `Wireframe ${enabled ? 'enabled' : 'disabled'}.`,
     skeleton: (enabled: boolean) => `Skeleton overlay ${enabled ? 'shown' : 'hidden'}.`,
+    selfCheckPassed: (errors: number, warnings: number) =>
+      `Self-check passed — ${errors} errors, ${warnings} warnings.`,
+    selfCheckFailed: (errors: number, warnings: number) =>
+      `Self-check found issues — ${errors} errors, ${warnings} warnings.`,
     grid: (enabled: boolean) => `Grid ${enabled ? 'shown' : 'hidden'}.`,
     axes: (enabled: boolean) => `Axes ${enabled ? 'shown' : 'hidden'}.`,
     fov: (value: number) => `Camera FOV set to ${value}°.`,

@@ -202,6 +202,7 @@ server.registerTool(
     inputSchema: {
       ...scriptInputSchema,
       name: z.string().optional().describe('Object name to inspect in detail (omit for the scene and current selection).'),
+      selfCheck: z.boolean().optional().describe('Include geometric self-check diagnostics (floating parts, overlaps, balance).'),
     },
   },
   async (input) => {
@@ -210,6 +211,7 @@ server.registerTool(
       try {
         const args = ['inspect', '--json', ...prepared.args];
         if (input.name !== undefined) args.push('--name', input.name);
+        if (input.selfCheck) args.push('--self-check');
         const result = await runAgent(args);
         if (result.code !== 0) return textContent(resultText(result), true);
         return textContent(result.stdout.trim());

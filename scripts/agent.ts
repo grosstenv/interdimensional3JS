@@ -45,7 +45,7 @@ shot:     --out/-o <file.png>, --view <perspective|front|side|top>,
           --clip <name>, --time <seconds>, --pause, --no-clean,
           --focus <object-or-bone>, --zoom <multiplier>
 export:   --out/-o <path>, --clip <name>, --filename <name>
-inspect:  --name <object-name>, --json
+inspect:  --name <object-name>, --json, --self-check
 shot/export/inspect: --script <file> (or "-") builds that script first in the same session
 
 If no interactive browser is connected, the CLI starts the dev server when
@@ -475,6 +475,17 @@ function describeMaterial(material: InspectMaterial, indent: string): void {
   console.log(`${indent}${parts.join(' · ')}`);
 }
 
+function printSelfCheck(result: InspectResult): void {
+  const report = result.selfCheck;
+  if (!report) return;
+  console.log(
+    `Self-Check: ${report.ok ? 'PASS' : 'FAIL'} · ${report.summary.errors} error${report.summary.errors === 1 ? '' : 's'} · ${report.summary.warnings} warning${report.summary.warnings === 1 ? '' : 's'} · ${report.summary.meshes} meshes · COM [${report.centerOfMass.join(', ')}]`,
+  );
+  for (const issue of report.issues) {
+    console.log(`  - [${issue.severity}] ${issue.code}: ${issue.message}`);
+  }
+}
+
 function printInspect(result: InspectResult): void {
   printSceneSummary(result.scene);
   const ui = result.ui;
@@ -492,6 +503,7 @@ function printInspect(result: InspectResult): void {
   if (ui.selected) console.log(`Selected: ${ui.selected}`);
   const object = result.object;
   if (object) printObject(object);
+  printSelfCheck(result);
 }
 
 function printObject(object: InspectObject): void {
@@ -611,17 +623,20 @@ async function runCli(parsed: ParsedArgs): Promise<number> {
       break;
     }
     case 'inspect': {
-      ensureFlags(flags, ['name', 'json', 'script']);
+      ensureFlags(flags, ['name', 'json', 'self-check', 'script']);
       prelude = preludeCommand(flags);
       if (positionals.length > 0) throw new Error('inspect takes no positional arguments; use --name <object>.');
+      const selfCheck = Boolean(flags['self-check']);
       agentCommand = {
         type: 'inspect',
         ...(stringFlag(flags, 'name') !== undefined ? { name: stringFlag(flags, 'name')! } : {}),
+        ...(selfCheck ? { selfCheck: true } : {}),
       };
       execute = (response) => {
         const result = response.result as InspectResult;
         if (flags.json) console.log(JSON.stringify(result, null, 2));
         else printInspect(result);
+        if (selfCheck && result.selfCheck && !result.selfCheck.ok) return 1;
         return 0;
       };
       break;

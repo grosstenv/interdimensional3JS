@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import type { SelfCheckReport } from '../engine';
 import { UI } from './strings';
 
 export interface InspectorOptions {
   onEdited?: (object: THREE.Object3D) => void;
   onEditCommit?: (object: THREE.Object3D) => void;
+  runSelfCheck?: () => SelfCheckReport;
 }
 
 type Tag = keyof HTMLElementTagNameMap;
@@ -41,7 +43,10 @@ function glyph(object: THREE.Object3D): { text: string; kind: string } {
 export class InspectorPanel {
   private readonly body: HTMLElement;
   private readonly options: InspectorOptions;
+  private readonly selfCheckButton: HTMLButtonElement;
+  private readonly selfCheckReport: HTMLElement;
   private syncTransform: (() => void) | null = null;
+  private lastReport: SelfCheckReport | null = null;
 
   constructor(container: HTMLElement, options: InspectorOptions = {}) {
     this.options = options;
@@ -52,11 +57,91 @@ export class InspectorPanel {
             <span class="panel-eyebrow">${UI.inspector.eyebrow}</span>
             <h2 class="panel-title">${UI.inspector.title}</h2>
           </div>
+          <button class="self-check-button" type="button" title="${UI.inspector.selfCheck.title}" aria-label="${UI.inspector.selfCheck.title}">
+            <span class="self-check-dot" aria-hidden="true"></span>
+            <span class="self-check-label">${UI.inspector.selfCheck.label}</span>
+            <span class="self-check-badge" data-tone="idle">${UI.inspector.selfCheck.idle}</span>
+          </button>
         </header>
+        <div class="self-check-report" hidden></div>
         <div class="inspector-body"></div>
       </section>`;
     this.body = container.querySelector('.inspector-body') as HTMLElement;
+    this.selfCheckButton = container.querySelector('.self-check-button') as HTMLButtonElement;
+    this.selfCheckReport = container.querySelector('.self-check-report') as HTMLElement;
+    this.selfCheckButton.addEventListener('click', () => this.runSelfCheck());
     this.setObject(null);
+  }
+
+  /** Clears any displayed diagnostics, e.g. after rebuilding the scene. */
+  resetSelfCheck(): void {
+    this.lastReport = null;
+    this.renderSelfCheckBadge();
+    this.selfCheckReport.hidden = true;
+    this.selfCheckReport.replaceChildren();
+  }
+
+  /** Runs the supplied self-check callback and renders the structured report. */
+  runSelfCheck(): SelfCheckReport | null {
+    const report = this.options.runSelfCheck?.() ?? null;
+    this.setSelfCheckReport(report);
+    return report;
+  }
+
+  /** Displays a precomputed self-check report. */
+  setSelfCheckReport(report: SelfCheckReport | null): void {
+    this.lastReport = report;
+    this.renderSelfCheckBadge();
+    this.selfCheckReport.replaceChildren();
+    if (!report) {
+      this.selfCheckReport.hidden = true;
+      return;
+    }
+    this.selfCheckReport.hidden = false;
+    const head = h('div', 'self-check-head');
+    head.append(
+      h(
+        'span',
+        `self-check-status ${report.ok ? 'is-pass' : 'is-fail'}`,
+        report.ok ? `✓ ${UI.inspector.selfCheck.pass}` : `✕ ${UI.inspector.selfCheck.fail}`,
+      ),
+      h(
+        'span',
+        'self-check-summary',
+        UI.inspector.selfCheck.summary(report.summary.errors, report.summary.warnings, report.summary.meshes),
+      ),
+    );
+    const com = report.centerOfMass;
+    const comLine = h(
+      'div',
+      'self-check-com',
+      UI.inspector.selfCheck.com(format(com[0], 2), format(com[1], 2), format(com[2], 2)),
+    );
+    this.selfCheckReport.append(head, comLine);
+    if (report.issues.length === 0) {
+      this.selfCheckReport.append(h('p', 'self-check-empty', UI.inspector.selfCheck.noIssues));
+      return;
+    }
+    const list = h('ul', 'self-check-list');
+    for (const issue of report.issues) {
+      const item = h('li', `self-check-item self-check-item--${issue.severity}`);
+      item.append(h('span', 'self-check-code', issue.code), h('span', 'self-check-message', issue.message));
+      item.title = issue.objects.join(', ');
+      list.append(item);
+    }
+    this.selfCheckReport.append(list);
+  }
+
+  private renderSelfCheckBadge(): void {
+    const badge = this.selfCheckButton.querySelector('.self-check-badge') as HTMLElement;
+    const report = this.lastReport;
+    badge.dataset.tone = report ? (report.ok ? (report.summary.warnings > 0 ? 'warn' : 'pass') : 'fail') : 'idle';
+    badge.textContent = report
+      ? report.ok
+        ? `${UI.inspector.selfCheck.pass}${report.summary.warnings > 0 ? ` · ${report.summary.warnings}w` : ''}`
+        : `${report.summary.errors}e · ${report.summary.warnings}w`
+      : UI.inspector.selfCheck.idle;
+    this.selfCheckButton.setAttribute('aria-pressed', String(Boolean(report)));
   }
 
   setObject(object: THREE.Object3D | null): void {

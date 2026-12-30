@@ -190,6 +190,7 @@ export class StudioApp {
       onEditCommit: () => {
         this.pushHistory();
       },
+      runSelfCheck: () => this.studio.selfCheck(),
     });
     this.timeline = new TimelinePanel(this.require('#timeline-host'));
     const initialSettings: SettingsState = {
@@ -529,6 +530,7 @@ export class StudioApp {
   }
 
   private handleSceneChange(studio: Studio): void {
+    this.inspector.resetSelfCheck();
     this.selectObject(null);
     this.viewport.setAsset(studio.root, true);
     this.hierarchy.setRoot(studio.root);

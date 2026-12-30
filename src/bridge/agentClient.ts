@@ -124,6 +124,7 @@ export async function executeAgentCommand(app: StudioApp, command: AgentCommand)
       return execResult(app, await app.resetDemo());
     }
     case 'inspect': {
+      const selfCheck = command.selfCheck ? app.studio.selfCheck() : undefined;
       if (command.name !== undefined) {
         if (!command.name) throw new Error('inspect name must not be empty.');
         const found = app.studio.root.getObjectByName(command.name);
@@ -132,6 +133,7 @@ export async function executeAgentCommand(app: StudioApp, command: AgentCommand)
           scene: app.studio.describe(),
           ui: uiState(app),
           object: inspectObject(found),
+          ...(selfCheck ? { selfCheck } : {}),
         } satisfies InspectResult;
       }
       const selected = app.getSelected();
@@ -139,6 +141,7 @@ export async function executeAgentCommand(app: StudioApp, command: AgentCommand)
         scene: app.studio.describe(),
         ui: uiState(app),
         object: selected ? inspectObject(selected) : null,
+        ...(selfCheck ? { selfCheck } : {}),
       } satisfies InspectResult;
     }
     case 'shot': {

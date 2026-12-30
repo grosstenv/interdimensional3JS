@@ -1,4 +1,4 @@
-import type { ExportFormat, SceneDescription, SceneExport } from '../engine';
+import type { ExportFormat, SceneDescription, SceneExport, SelfCheckReport } from '../engine';
 import type { CameraView, TransformMode } from '../ui/viewport';
 
 /** Shared types between the Vite dev-server bridge, browser client, and CLI. */
@@ -17,7 +17,7 @@ export type Vec3Tuple = [number, number, number];
 export interface AgentCommandMap {
   ping: { type: 'ping' };
   exec: { type: 'exec'; code: string; source?: string };
-  inspect: { type: 'inspect'; name?: string };
+  inspect: { type: 'inspect'; name?: string; selfCheck?: boolean };
   reset: { type: 'reset' };
   shot: {
     type: 'shot';
@@ -121,6 +121,7 @@ export interface InspectResult {
   scene: SceneDescription;
   ui: InspectUi;
   object: InspectObject | null;
+  selfCheck?: SelfCheckReport;
 }
 
 export interface AgentClientSummary {

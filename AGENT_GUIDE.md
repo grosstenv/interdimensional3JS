@@ -15,6 +15,7 @@ npm run --silent agent -- shot --script model.ts --views perspective,front,side 
 npm run --silent agent -- shot --script model.ts --view perspective --focus Head --zoom 1.5 --out shots/head.png
 npm run --silent agent -- export glb --script model.ts --clip Wave --out model.glb   # glb | obj | ts
 npm run --silent agent -- inspect --script model.ts --name Arm --json
+npm run --silent agent -- inspect --script model.ts --self-check --json
 npm run --silent agent -- reset
 ```
 
@@ -28,7 +29,7 @@ npm run --silent agent -- reset
 
 - `exec`: `{ script? | code?, source? }` builds a model and returns status/scene summary.
 - `shot`: `{ script? | code?, view? | views?, width?, height?, clip?, time?, pause?, clean?, focus?, zoom? }` returns rendered PNG image content. Use `focus: "Head"` with `zoom: 1.5` for close-up inspection.
-- `inspect`: `{ script? | code?, name? }` returns the JSON scene/UI/object description.
+- `inspect`: `{ script? | code?, name?, selfCheck? }` returns the JSON scene/UI/object description and optional geometric self-check diagnostics.
 - `export`: `{ script? | code?, format: "glb"|"obj"|"ts", clip?, filename?, out? }` writes an export and returns the path summary.
 
 Point an MCP client at `command: "npm"`, `args: ["run", "--silent", "mcp"]`, `cwd: <repo root>`. Relative paths resolve from the server process working directory. Each tool call follows the CLI's interactive-first/headless-fallback behavior.
@@ -45,7 +46,7 @@ Commands and `result` shapes (`exec`/`reset` -> `{ ok, outcome, durationMs, erro
 
 - `{ "type": "ping" }`
 - `{ "type": "exec", "code": "...", "source": "model.ts" }`
-- `{ "type": "inspect", "name": "Arm" }` (omit `name` for the current selection)
+- `{ "type": "inspect", "name": "Arm", "selfCheck": true }` (omit `name` for the current selection; `selfCheck` adds the `selfCheck` report)
 - `{ "type": "reset" }`
 - `{ "type": "shot", "views": ["perspective"], "width": 1024, "height": 768, "clean": true, "clip": "Wave", "time": 0.8, "pause": false, "focus": "Head", "zoom": 1.5 }`
 - `{ "type": "export", "format": "glb", "clip": "Wave", "filename": "model.glb" }`
@@ -111,6 +112,43 @@ exportScene(root, clips, format: 'glb' | 'obj' | 'ts', { clip?, filename? }): Pr
 ```
 
 Animation targets are bone or object names. The viewport auto-plays the first clip on each build; playback controls live in the Timeline panel.
+
+## Geometric self-check
+
+`--self-check` (CLI), `selfCheck: true` (MCP `inspect`), and the Inspector **Self-Check** button run `analyzeGeometry(root, options?)` (also exposed as `selfcheck.analyzeGeometry(root, options?)` and `studio.selfCheck(options?)`). It reports three defect classes: floating meshes disconnected from the ground / assembly (`floating-part`), excessive bounding-box/triangle overlaps between meshes (`mesh-overlap`), and center of mass projecting outside the ground support footprint (`off-balance`).
+
+The CLI prints diagnostics and exits non-zero when the report has errors; `--json` returns the full structured report on the `selfCheck` field:
+
+```json
+{
+  "selfCheck": {
+    "ok": true,
+    "issues": [
+      {
+        "code": "mesh-overlap",
+        "severity": "warning",
+        "message": "Meshes \"Torso\" and \"Belt\" overlap heavily ...",
+        "objects": ["Torso", "Belt"],
+        "details": { "boxOverlapRatio": 0.375, "intersectingTrianglePairs": 8 }
+      }
+    ],
+    "summary": {
+      "errors": 0,
+      "warnings": 1,
+      "meshes": 22,
+      "floatingParts": 0,
+      "overlaps": 1,
+      "balanced": true,
+      "comInsideSupport": true
+    },
+    "centerOfMass": [0, 2.02, 0.06],
+    "support": { "min": [-0.58, 0, -0.27], "max": [0.58, 1.49, 0.55] },
+    "bounds": { "min": [-2.07, 0, -0.46], "max": [2.07, 4.07, 0.6] }
+  }
+}
+```
+
+Issue codes: `floating-part` (error), `mesh-overlap` (warning), `off-balance` (warning), `no-ground-support` (warning), `empty-scene` (error). `ok` is true when there are zero errors. Options: `{ groundY? = 0, contactTolerance? = 0.02, overlapThreshold? = 0.35, minOverlapTriangles? = 8, balanceMargin? = 0.02 }`.
 
 ## Minimal rigged, animated model
 
