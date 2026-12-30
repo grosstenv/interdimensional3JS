@@ -81,7 +81,7 @@ Choose any template from the topbar **Template** menu, or run its script with `n
 
 | Template | Category | Preview |
 | :--- | :--- | :--- |
-| [Low-Poly Knight](src/examples/char_lowpoly_knight.ts) — rigid faceted armor and a two-leg CCD IK walk cycle. | Characters & Robots | ![Low-poly knight](docs/examples/char_lowpoly_knight.png) |
+| [Low-Poly Knight](src/examples/char_lowpoly_knight.ts) — rigid faceted armor and a two-leg CCD IK walk cycle. | Characters & Robots | ![Low-poly knight](docs/examples/char_lowpoly_knight.png?v=2) |
 | [Sci-Fi Rover](src/examples/vehicle_rover.ts) — four-wheel rover with suspension arms and a rolling animation. | Vehicles & Machines | ![Sci-fi rover](docs/examples/vehicle_rover.png) |
 | [Hydraulic Arm](src/examples/mech_hydraulic_arm.ts) — 4-axis industrial arm driven by an animated CCD IK target. | Vehicles & Machines | ![Hydraulic arm](docs/examples/mech_hydraulic_arm.png) |
 | [Modular Clock Tower](src/examples/arch_modular_tower.ts) — CC0 stone and wood PBR masonry with a ticking clock hand. | Architecture & Props | ![Modular clock tower](docs/examples/arch_modular_tower.png) |
