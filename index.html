@@ -29,6 +29,7 @@
         </a>
         <nav class="nav-links" aria-label="Primary">
           <a href="#features">Features</a>
+          <a href="#examples">Examples</a>
           <a href="#quickstart">Quick start</a>
           <a href="#live-demo">Live studio</a>
           <a class="nav-github" href="https://github.com/grosstenv/interdimensional3JS" target="_blank" rel="noreferrer">GitHub ↗</a>
@@ -166,6 +167,190 @@
               <li>Standalone codegen</li>
             </ul>
           </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M12 7.5V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.5 3.5 21 8l-4.5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18.5" cy="17.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </span>
+            <h3>Procedural &amp; CC0 PBR + Custom Shaders</h3>
+            <p>
+              Generate wood grain, brushed or weathered metal, noise, grid, and checker textures with
+              automatic normal and roughness maps. Load committed CC0 1K PBR presets or write custom
+              GLSL materials with <code>mat.customShader</code>.
+            </p>
+            <ul class="feature-tags">
+              <li>DataTexture maps</li>
+              <li>CC0 PBR presets</li>
+              <li>Custom GLSL</li>
+            </ul>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" opacity=".7"/></svg>
+            </span>
+            <h3>Geometric Self-Check Diagnostics</h3>
+            <p>
+              Catch floating parts, excessive mesh overlaps, and off-balance centers of mass before
+              export. Run checks from the Inspector badge, <code>agent inspect --self-check</code>,
+              or the MCP <code>inspect</code> tool.
+            </p>
+            <ul class="feature-tags">
+              <li>Floating parts</li>
+              <li>Overlap detection</li>
+              <li>Balance / COM</li>
+            </ul>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="5.5" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="11.5" cy="10.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18.5" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m7.2 16.4 2.8-4M13.4 9.1l3.2-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M17 17.5c1.5 0 2.5 1 2.5 2.2M4 5.5c1.2 0 2.2.8 2.5 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".65"/></svg>
+            </span>
+            <h3>CCD Inverse Kinematics &amp; Physics Preview</h3>
+            <p>
+              Drive bone chains with animatable IK targets and transform gizmos, bake them into
+              standard GLB quaternion tracks, and preview secondary motion with gravity, springs,
+              wind, and ground collision.
+            </p>
+            <ul class="feature-tags">
+              <li>IK target gizmos</li>
+              <li>GLB keyframe baking</li>
+              <li>Physics preview</li>
+            </ul>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M14 17h6M17 14v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </span>
+            <h3>7 Built-in Example Templates</h3>
+            <p>
+              Start from seven editable TypeScript builders — Spark robot, low-poly IK knight,
+              hydraulic arm, sci-fi rover, clock tower, sci-fi crate, and stylized tree — selectable
+              from the topbar <strong>Template</strong> menu or the gallery below.
+            </p>
+            <ul class="feature-tags">
+              <li>Procedural</li>
+              <li>CC0 PBR</li>
+              <li>IK rigged</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="examples" class="section" aria-labelledby="examples-title">
+        <div class="section-head">
+          <p class="section-kicker">Example models gallery</p>
+          <h2 id="examples-title">Seven built-in templates, ready to remix.</h2>
+          <p class="section-lede">
+            Every model is an editable builder script in <code>src/examples/</code> and appears in the
+            studio's topbar Template menu. Preview renders below were captured with the agent CLI,
+            and all templates pass <code>inspect --self-check</code> with zero errors.
+          </p>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;">
+          <figure class="feature-card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
+            <img
+              src="./docs/examples/char_lowpoly_knight.png"
+              alt="Low-poly knight with faceted armor, sword, and IK-driven walk cycle"
+              width="900"
+              height="640"
+              loading="lazy"
+              decoding="async"
+              style="display:block;width:100%;height:auto;aspect-ratio:900/640;object-fit:cover;background:#eef2f8;"
+            />
+            <figcaption style="padding:14px 16px 16px;">
+              <p class="section-kicker" style="margin:0 0 5px;">Characters &amp; Robots</p>
+              <h3 style="margin:0 0 6px;font-size:1.02rem;">Low-Poly Knight</h3>
+              <p style="margin:0;">Faceted armor plates, rigid skinning, and a two-leg CCD IK walk cycle.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="feature-card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
+            <img
+              src="./docs/examples/vehicle_rover.png"
+              alt="Sci-fi rover with four wheels, cabin, headlamps, and rolling animation"
+              width="900"
+              height="640"
+              loading="lazy"
+              decoding="async"
+              style="display:block;width:100%;height:auto;aspect-ratio:900/640;object-fit:cover;background:#eef2f8;"
+            />
+            <figcaption style="padding:14px 16px 16px;">
+              <p class="section-kicker" style="margin:0 0 5px;">Vehicles &amp; Machines</p>
+              <h3 style="margin:0 0 6px;font-size:1.02rem;">Sci-Fi Rover</h3>
+              <p style="margin:0;">Grounded chassis, suspension arms, and four independently animated wheels.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="feature-card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
+            <img
+              src="./docs/examples/mech_hydraulic_arm.png"
+              alt="Yellow four-axis hydraulic arm driven by an animated IK target"
+              width="900"
+              height="640"
+              loading="lazy"
+              decoding="async"
+              style="display:block;width:100%;height:auto;aspect-ratio:900/640;object-fit:cover;background:#eef2f8;"
+            />
+            <figcaption style="padding:14px 16px 16px;">
+              <p class="section-kicker" style="margin:0 0 5px;">Vehicles &amp; Machines</p>
+              <h3 style="margin:0 0 6px;font-size:1.02rem;">Hydraulic Arm</h3>
+              <p style="margin:0;">Four-axis industrial arm driven by an animated CCD IK target.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="feature-card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
+            <img
+              src="./docs/examples/arch_modular_tower.png"
+              alt="Modular clock tower with CC0 stone and wood PBR materials"
+              width="900"
+              height="640"
+              loading="lazy"
+              decoding="async"
+              style="display:block;width:100%;height:auto;aspect-ratio:900/640;object-fit:cover;background:#eef2f8;"
+            />
+            <figcaption style="padding:14px 16px 16px;">
+              <p class="section-kicker" style="margin:0 0 5px;">Architecture &amp; Props</p>
+              <h3 style="margin:0 0 6px;font-size:1.02rem;">Modular Clock Tower</h3>
+              <p style="margin:0;">CC0 stone and wood PBR masonry with a ticking animated clock hand.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="feature-card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
+            <img
+              src="./docs/examples/prop_sci_fi_crate.png"
+              alt="Sci-fi metal crate with a hinged hydraulic lid"
+              width="900"
+              height="640"
+              loading="lazy"
+              decoding="async"
+              style="display:block;width:100%;height:auto;aspect-ratio:900/640;object-fit:cover;background:#eef2f8;"
+            />
+            <figcaption style="padding:14px 16px 16px;">
+              <p class="section-kicker" style="margin:0 0 5px;">Architecture &amp; Props</p>
+              <h3 style="margin:0 0 6px;font-size:1.02rem;">Sci-Fi Crate</h3>
+              <p style="margin:0;">CC0 metal PBR prop with a hinged lid and looping open/close animation.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="feature-card" style="margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;">
+            <img
+              src="./docs/examples/nature_stylized_tree.png"
+              alt="Stylized low-poly tree with procedural foliage and a custom GLSL wind-sway shader"
+              width="900"
+              height="640"
+              loading="lazy"
+              decoding="async"
+              style="display:block;width:100%;height:auto;aspect-ratio:900/640;object-fit:cover;background:#eef2f8;"
+            />
+            <figcaption style="padding:14px 16px 16px;">
+              <p class="section-kicker" style="margin:0 0 5px;">Nature</p>
+              <h3 style="margin:0 0 6px;font-size:1.02rem;">Stylized Tree</h3>
+              <p style="margin:0;">Noisy procedural canopy with a custom GLSL wind-sway shader.</p>
+            </figcaption>
+          </figure>
         </div>
       </section>
 
@@ -303,6 +488,7 @@ npm run --silent agent -- inspect --script model.ts --name Arm --json
         <p>Procedural 3D modeling, rigging, and animation in the browser. Licensed under AGPL-3.0.</p>
         <div class="footer-links">
           <a href="#features">Features</a>
+          <a href="#examples">Examples</a>
           <a href="#quickstart">Quick start</a>
           <a href="./studio.html">Studio</a>
           <a href="https://github.com/grosstenv/interdimensional3JS" target="_blank" rel="noreferrer">GitHub ↗</a>
