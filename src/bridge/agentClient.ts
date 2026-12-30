@@ -221,6 +221,7 @@ function uiState(app: StudioApp): InspectResult['ui'] {
     view: app.getView(),
     wireframe: app.viewport.getWireframe(),
     skeletonVisible: app.viewport.isSkeletonVisible(),
+    physicsEnabled: app.timeline.getPhysicsEnabled(),
     timeline: {
       clip: timeline.clip,
       time: round(timeline.time, 3),

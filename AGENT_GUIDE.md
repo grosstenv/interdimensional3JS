@@ -56,7 +56,7 @@ Example: `curl -s http://127.0.0.1:5173/__agent/command -H 'Content-Type: applic
 ## Engine and builder API
 
 ```ts
-// Builder: export default async function ({ studio, THREE, geo, mat, csg, rig, anim }: StudioContext) { ... }
+// Builder: export default async function ({ studio, THREE, geo, mat, csg, rig, anim, physics }: StudioContext) { ... }
 // studio: DOM-free asset workspace. root is exported; clips is AnimationClip[].
 studio.add(object, parent?); studio.mesh(geometry, material, name?); studio.group(name?);
 studio.clear(); studio.describe(); studio.context; studio.root: THREE.Group; studio.clips: THREE.AnimationClip[];
@@ -105,7 +105,20 @@ rig.skinned(geometry, material, rig, options?): THREE.SkinnedMesh; // geometry m
 // anim: keys = [timeSeconds, [x, y, z]]; rotations are XYZ Euler degrees; positions/scales are local.
 anim.rotationTrack(target, keys, order?): THREE.QuaternionKeyframeTrack;
 anim.positionTrack(target, keys): THREE.VectorKeyframeTrack; anim.scaleTrack(target, keys): THREE.VectorKeyframeTrack;
+anim.ikTargetTrack(targetName, keys): THREE.VectorKeyframeTrack; // position track for a rig.addIKChain target
 anim.clip(name, durationSeconds, tracks, loop? = true): THREE.AnimationClip; // loop hint in clip.userData.loop
+
+// IK: register a CCD chain on a rig; target coordinates are rig.root-local.
+// addIKChain creates a hidden target named `ikTarget_<name>` (or targetName) under rig.root.
+const chain = rig.addIKChain(rig, { name, bones: ['upper', 'lower', 'hand'], target?: [x,y,z], targetName?, iterations?, tolerance? });
+rig.applyIK(root, reset?); rig.resetIKChains(root); rig.solveIKChain(chain); rig.collectIKChains(root);
+// GLB export bakes IK automatically into standard bone quaternion tracks (rig.bakeIKClips(root, clips)).
+// UI applies IK each timeline frame and shows a transformable IK marker/gizmo + target chips.
+
+// physics: optional tagged secondary-motion bodies (gravity + spring/damper + wind + y >= 0 ground collision).
+physics.markBody(object, { gravityScale?, stiffness?, damping?, bounce?, windScale?, mass? });
+const sim = physics.createSecondarySimulation(root, { gravity?, groundY?, wind?, stiffness?, damping?, autoRegister? });
+sim.step(deltaSeconds); sim.reset(); sim.dispose(); // preview-only; Timeline has a Physics Preview toggle.
 
 // exports (src/engine): buildGLB(root, clips), buildOBJ(root), generateModelCode(root, clips)
 exportScene(root, clips, format: 'glb' | 'obj' | 'ts', { clip?, filename? }): Promise<SceneExport>;
@@ -149,6 +162,30 @@ The CLI prints diagnostics and exits non-zero when the report has errors; `--jso
 ```
 
 Issue codes: `floating-part` (error), `mesh-overlap` (warning), `off-balance` (warning), `no-ground-support` (warning), `empty-scene` (error). `ok` is true when there are zero errors. Options: `{ groundY? = 0, contactTolerance? = 0.02, overlapThreshold? = 0.35, minOverlapTriangles? = 8, balanceMargin? = 0.02 }`.
+
+## IK + physics quick example
+
+```ts
+export default async function ({ studio, geo, mat, rig, anim, physics }: StudioContext) {
+  const rigged = rig.buildSkeleton([
+    { name: 'base', position: [0, 0.3, 0], tail: [0, 0.8, 0] },
+    { name: 'upper', parent: 'base', position: [0, 0.8, 0], tail: [0.8, 0, 0] },
+    { name: 'lower', parent: 'upper', position: [0.8, 0, 0], rotation: [0, 0, -0.5], tail: [0.8, 0, 0] },
+  ]);
+  studio.add(rigged.root);
+  const base = rig.skinned(geo.cylinder(0.35, 0.45, 0.6, { position: [0, 0.3, 0] }), mat.metal(), rigged, { rigid: 'base' });
+  base.name = 'Base'; studio.add(base);
+  const arm = rig.skinned(geo.capsule(0.1, 1.2, { position: [0.8, 1.1, 0], rotation: [0, 0, Math.PI / 2] }), mat.plastic(0xff7a2e), rigged, { filter: (b) => b === 'upper' || b === 'lower' });
+  arm.name = 'Arm'; studio.add(arm);
+  const chain = rig.addIKChain(rigged, { name: 'reach', bones: ['upper', 'lower'], target: [0.8, 1.0, 0.4] });
+  studio.clips.push(anim.clip('Reach', 1.5, [
+    anim.ikTargetTrack(chain.targetName, [[0, [0.8, 1.0, 0.4]], [0.75, [0.2, 1.7, 0.6]], [1.5, [0.8, 1.0, 0.4]]]),
+  ]));
+  // Optional: tag a loose prop for secondary motion / gravity preview.
+  const loose = studio.mesh(geo.box(0.25, 0.25, 0.25, { position: [1.4, 1.5, 0] }), mat.plastic(), 'LooseProp');
+  physics.markBody(loose, { stiffness: 25, damping: 4 });
+}
+```
 
 ## Minimal rigged, animated model
 

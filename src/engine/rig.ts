@@ -352,10 +352,27 @@ export function solveIKChain(chain: IkChain, iterations = chain.iterations): num
   return error;
 }
 
-/** Solves every registered IK chain in the scene using current target positions. */
-export function applyIK(root: THREE.Object3D): number {
+/** Restores chain bones to their rest rotations captured when the chain was registered. */
+export function resetIKChains(root: THREE.Object3D): void {
+  const chains = collectIKChains(root);
+  if (chains.length === 0) return;
+  for (const chain of chains) {
+    for (const bone of chain.bones) {
+      const rest = chain.restQuaternions.get(bone);
+      if (rest) bone.quaternion.copy(rest);
+    }
+  }
+  root.updateMatrixWorld(true);
+}
+
+/**
+ * Solves every registered IK chain in the scene using current target positions.
+ * Pass `reset = true` for deterministic playback from the rest pose each frame.
+ */
+export function applyIK(root: THREE.Object3D, reset = false): number {
   const chains = collectIKChains(root);
   if (chains.length === 0) return 0;
+  if (reset) resetIKChains(root);
   for (const chain of chains) solveIKChain(chain);
   root.updateMatrixWorld(true);
   return chains.length;

@@ -259,6 +259,16 @@ export const UI = {
       hint: 'Add anim.clip(...) in your script to animate bones.',
     },
     tracks: (count: number) => plural(count, 'track'),
+    physics: {
+      label: 'Physics Preview',
+      title: 'Toggle lightweight secondary-motion, gravity, and ground-collision preview (y >= 0)',
+      on: 'Physics preview enabled.',
+      off: 'Physics preview disabled.',
+    },
+    ik: {
+      label: 'IK',
+      hint: 'Select an IK target to move it with the transform gizmo.',
+    },
   },
   settings: {
     title: 'Settings',
@@ -340,6 +350,8 @@ export const UI = {
       `Self-check passed — ${errors} errors, ${warnings} warnings.`,
     selfCheckFailed: (errors: number, warnings: number) =>
       `Self-check found issues — ${errors} errors, ${warnings} warnings.`,
+    physicsPreview: (enabled: boolean) =>
+      `Physics preview ${enabled ? 'enabled · gravity + ground collision active' : 'disabled'}.`,
     grid: (enabled: boolean) => `Grid ${enabled ? 'shown' : 'hidden'}.`,
     axes: (enabled: boolean) => `Axes ${enabled ? 'shown' : 'hidden'}.`,
     fov: (value: number) => `Camera FOV set to ${value}°.`,

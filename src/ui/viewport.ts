@@ -59,6 +59,7 @@ export class Viewport {
   private readonly environment: THREE.Texture;
   private assetRoot: THREE.Object3D | null = null;
   private skeletonHelpers: THREE.SkeletonHelper[] = [];
+  private ikMarkers: Array<{ target: THREE.Object3D; marker: THREE.Object3D }> = [];
   private selected: THREE.Object3D | null = null;
   private wireframe = false;
   private showSkeleton = true;
@@ -543,6 +544,7 @@ export class Viewport {
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.canvas.removeEventListener('pointerup', this.handlePointerUp);
     this.clearSkeletonHelpers();
+    this.clearIKMarkers();
     if (this.assetRoot) this.scene.remove(this.assetRoot);
     this.assetRoot = null;
     this.orbit.dispose();
@@ -570,13 +572,35 @@ export class Viewport {
     this.skeletonHelpers = [];
   }
 
+  private clearIKMarkers(): void {
+    for (const { marker } of this.ikMarkers) {
+      this.helpers.remove(marker);
+      marker.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.geometry.dispose();
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          materials.forEach((material) => material.dispose());
+        }
+        const line = child as THREE.Line;
+        if (line.isLine) {
+          line.geometry.dispose();
+          (line.material as THREE.Material).dispose();
+        }
+      });
+    }
+    this.ikMarkers = [];
+  }
+
   private rebuildHelpers(): void {
     this.clearSkeletonHelpers();
+    this.clearIKMarkers();
     if (!this.assetRoot) return;
     const rootBones: THREE.Bone[] = [];
     this.assetRoot.traverse((object) => {
       const bone = object as THREE.Bone;
       if (bone.isBone && !(bone.parent as THREE.Bone | null)?.isBone) rootBones.push(bone);
+      if (object.userData.ikTarget) this.addIKMarker(object);
     });
     for (const bone of rootBones) {
       const helper = new THREE.SkeletonHelper(bone);
@@ -585,6 +609,35 @@ export class Viewport {
       helper.visible = this.showSkeleton;
       this.skeletonHelpers.push(helper);
       this.helpers.add(helper);
+    }
+    this.updateIKMarkers();
+  }
+
+  private addIKMarker(target: THREE.Object3D): void {
+    const marker = new THREE.Group();
+    marker.name = `IKMarker_${target.name}`;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.022, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0x5aa9ff, depthTest: false, transparent: true, opacity: 0.95 }),
+    );
+    ring.renderOrder = 25;
+    const axes = new THREE.AxesHelper(0.28);
+    axes.renderOrder = 25;
+    const axesMaterials = Array.isArray(axes.material) ? axes.material : [axes.material];
+    axesMaterials.forEach((material) => {
+      material.depthTest = false;
+      material.transparent = true;
+      material.opacity = 0.9;
+    });
+    marker.add(ring, axes);
+    this.helpers.add(marker);
+    this.ikMarkers.push({ target, marker });
+  }
+
+  private updateIKMarkers(): void {
+    for (const { target, marker } of this.ikMarkers) {
+      target.getWorldPosition(marker.position);
+      target.getWorldQuaternion(marker.quaternion);
     }
   }
 
@@ -635,6 +688,7 @@ export class Viewport {
     const delta = Math.min(Math.max((now - this.lastFrameTime) / 1000, 0), 0.1);
     this.lastFrameTime = now;
     this.onFrame?.(delta);
+    this.updateIKMarkers();
     this.orbit.update();
     if (this.selected && this.selectionBox.visible) this.selectionBox.update();
     this.renderer.render(this.scene, this.camera);

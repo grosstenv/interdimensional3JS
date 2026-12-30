@@ -192,7 +192,9 @@ export class StudioApp {
       },
       runSelfCheck: () => this.studio.selfCheck(),
     });
-    this.timeline = new TimelinePanel(this.require('#timeline-host'));
+    this.timeline = new TimelinePanel(this.require('#timeline-host'), {
+      onSelectIKTarget: (object) => this.selectObject(object),
+    });
     const initialSettings: SettingsState = {
       theme: this.theme.getMode(),
       gridVisible: this.viewport.isGridVisible(),

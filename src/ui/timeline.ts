@@ -1,5 +1,11 @@
 import * as THREE from 'three';
+import { applyIK, SecondarySimulation } from '../engine';
 import { UI } from './strings';
+
+export interface TimelinePanelOptions {
+  /** Called when the user clicks an IK target chip in the timeline header. */
+  onSelectIKTarget?: (object: THREE.Object3D) => void;
+}
 
 const ICON_PLAY =
   '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.2 2.4v11.2L13.4 8 4.2 2.4Z" fill="currentColor"/></svg>';
@@ -23,6 +29,9 @@ export class TimelinePanel {
   private readonly currentTime: HTMLElement;
   private readonly totalTime: HTMLElement;
   private readonly trackCount: HTMLElement;
+  private readonly physicsToggle: HTMLButtonElement;
+  private readonly ikRow: HTMLElement;
+  private readonly ikList: HTMLElement;
 
   private objectRoot: THREE.Object3D | null = null;
   private clips: THREE.AnimationClip[] = [];
@@ -34,8 +43,12 @@ export class TimelinePanel {
   private speed = 1;
   private loop = true;
   private resumeAfterScrub = false;
+  private physicsEnabled = false;
+  private simulation: SecondarySimulation | null = null;
+  private readonly options: TimelinePanelOptions;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, options: TimelinePanelOptions = {}) {
+    this.options = options;
     container.innerHTML = `
       <section class="timeline-panel">
         <header class="panel-head timeline-head">
@@ -70,7 +83,12 @@ export class TimelinePanel {
               <span class="toggle-ui"></span>
               <span>${UI.timeline.options.loop}</span>
             </label>
+            <button class="physics-toggle" type="button" aria-pressed="false" title="${UI.timeline.physics.title}">${UI.timeline.physics.label}</button>
             <span class="track-count"></span>
+          </div>
+          <div class="ik-target-row" hidden>
+            <span class="ik-target-label">${UI.timeline.ik.label}</span>
+            <div class="ik-target-list"></div>
           </div>
         </div>
         <div class="timeline-empty" hidden>
@@ -91,7 +109,11 @@ export class TimelinePanel {
     this.currentTime = container.querySelector('.time-current') as HTMLElement;
     this.totalTime = container.querySelector('.time-total') as HTMLElement;
     this.trackCount = container.querySelector('.track-count') as HTMLElement;
+    this.physicsToggle = container.querySelector('.physics-toggle') as HTMLButtonElement;
+    this.ikRow = container.querySelector('.ik-target-row') as HTMLElement;
+    this.ikList = container.querySelector('.ik-target-list') as HTMLElement;
 
+    this.physicsToggle.addEventListener('click', () => this.setPhysicsEnabled(!this.physicsEnabled));
     this.playButton.addEventListener('click', () => this.togglePlay());
     this.rewindButton.addEventListener('click', () => this.rewind());
     this.clipSelect.addEventListener('change', () => {
@@ -107,6 +129,9 @@ export class TimelinePanel {
 
   /** Binds a new asset and recreates the mixer. Plays the first clip automatically. */
   attach(root: THREE.Object3D | null, clips: THREE.AnimationClip[]): void {
+    this.disposeSimulation();
+    this.physicsEnabled = false;
+    this.updatePhysicsButton();
     if (this.mixer) {
       this.mixer.removeEventListener('finished', this.handleFinished);
       this.mixer.stopAllAction();
@@ -122,6 +147,7 @@ export class TimelinePanel {
     this.resumeAfterScrub = false;
 
     this.clipSelect.replaceChildren();
+    this.setupIKTargets(root);
     this.badge.textContent = UI.timeline.clips(clips.length);
     if (!root || clips.length === 0) {
       this.body.hidden = true;
@@ -145,13 +171,38 @@ export class TimelinePanel {
     });
     this.clipSelect.append(fragment);
     this.activateClip(0, true);
+    if (root) applyIK(root);
   }
 
-  /** Advances playback. Call once per rendered frame with delta seconds. */
+  /** Advances playback and optional physics preview. Call once per rendered frame with delta seconds. */
   update(delta: number): void {
-    if (!this.playing || !this.mixer || !this.activeAction) return;
-    this.mixer.update(delta * this.speed);
-    this.syncTimeUI();
+    if (this.playing && this.mixer && this.activeAction) {
+      this.mixer.update(delta * this.speed);
+      this.syncTimeUI();
+    }
+    if (this.objectRoot) applyIK(this.objectRoot, true);
+    if (this.physicsEnabled && this.simulation) this.simulation.step(delta);
+  }
+
+  setPhysicsEnabled(enabled: boolean): void {
+    if (enabled === this.physicsEnabled) return;
+    if (enabled && this.objectRoot) {
+      this.disposeSimulation();
+      this.simulation = new SecondarySimulation(this.objectRoot, { autoRegister: true });
+      this.physicsEnabled = true;
+    } else {
+      this.disposeSimulation();
+      this.physicsEnabled = false;
+    }
+    this.updatePhysicsButton();
+  }
+
+  togglePhysics(): void {
+    this.setPhysicsEnabled(!this.physicsEnabled);
+  }
+
+  getPhysicsEnabled(): boolean {
+    return this.physicsEnabled;
   }
 
   togglePlay(): void {
@@ -183,6 +234,7 @@ export class TimelinePanel {
     if (!this.mixer || !this.activeAction || !this.activeClip) return;
     const time = THREE.MathUtils.clamp(Number.isFinite(seconds) ? seconds : 0, 0, this.activeClip.duration);
     this.mixer.setTime(time);
+    if (this.objectRoot) applyIK(this.objectRoot, true);
     this.syncTimeUI();
   }
 
@@ -190,6 +242,7 @@ export class TimelinePanel {
     if (!this.mixer || !this.activeAction) return;
     this.resumeAfterScrub = false;
     this.mixer.setTime(0);
+    if (this.objectRoot) applyIK(this.objectRoot, true);
     this.syncTimeUI();
     this.updateTransport();
   }
@@ -242,6 +295,7 @@ export class TimelinePanel {
     this.applyLoop();
     this.activeAction.reset().play();
     this.mixer.setTime(0);
+    if (this.objectRoot) applyIK(this.objectRoot, true);
     this.playing = autoplay;
     this.scrub.min = '0';
     this.scrub.max = String(Math.max(clip.duration - 0.001, 0));
@@ -266,6 +320,7 @@ export class TimelinePanel {
     this.applyLoop();
     this.activeAction.reset().play();
     this.mixer.setTime(time);
+    if (this.objectRoot) applyIK(this.objectRoot, true);
     this.syncTimeUI();
     this.updateTransport();
   }
@@ -277,6 +332,7 @@ export class TimelinePanel {
       this.resumeAfterScrub = true;
     }
     this.mixer.setTime(Number(this.scrub.value));
+    if (this.objectRoot) applyIK(this.objectRoot, true);
     this.syncTimeUI();
     this.updateTransport();
   }
@@ -303,6 +359,38 @@ export class TimelinePanel {
     this.scrub.style.setProperty('--progress', `${duration > 0 ? (time / duration) * 100 : 0}%`);
     this.currentTime.textContent = time.toFixed(2);
     if (this.activeClip) this.totalTime.textContent = `/ ${duration.toFixed(2)}s`;
+  }
+
+  private setupIKTargets(root: THREE.Object3D | null): void {
+    this.ikList.replaceChildren();
+    const targets: THREE.Object3D[] = [];
+    root?.traverse((object) => {
+      if (object.userData.ikTarget) targets.push(object);
+    });
+    this.ikRow.hidden = targets.length === 0;
+    for (const target of targets) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ik-target-chip';
+      button.textContent = target.name;
+      button.title = `${UI.timeline.ik.hint} (${target.name})`;
+      button.addEventListener('click', () => this.options.onSelectIKTarget?.(target));
+      this.ikList.append(button);
+    }
+  }
+
+  private disposeSimulation(): void {
+    if (this.simulation) {
+      this.simulation.dispose();
+      this.simulation = null;
+    }
+    this.physicsEnabled = false;
+    this.updatePhysicsButton();
+  }
+
+  private updatePhysicsButton(): void {
+    this.physicsToggle.classList.toggle('is-active', this.physicsEnabled);
+    this.physicsToggle.setAttribute('aria-pressed', String(this.physicsEnabled));
   }
 
   private updateTransport(): void {

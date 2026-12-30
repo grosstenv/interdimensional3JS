@@ -23,6 +23,7 @@ export {
   bakeIKClips,
   collectIKChains,
   getIKChains,
+  resetIKChains,
   solveIKChain,
   type IkChain,
   type IkChainSpec,

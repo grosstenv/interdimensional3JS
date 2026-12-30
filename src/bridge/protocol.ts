@@ -107,6 +107,7 @@ export interface InspectUi {
   view: CameraView;
   wireframe: boolean;
   skeletonVisible: boolean;
+  physicsEnabled?: boolean;
   timeline: {
     clip: string | null;
     time: number;
