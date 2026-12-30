@@ -4,6 +4,7 @@ import { csg } from './csg';
 import * as geo from './geometry';
 import * as mat from './materials';
 import * as rig from './rig';
+import { analyzeGeometry, type SelfCheckOptions, type SelfCheckReport } from './selfcheck';
 import { prepareScript } from './script';
 
 export interface StudioContext {
@@ -160,6 +161,11 @@ export class Studio {
     this.sourceName = sourceName;
     this.revision++;
     this.emitChange();
+  }
+
+  /** Runs the geometric self-check analyzer on the current asset root. */
+  selfCheck(options: SelfCheckOptions = {}): SelfCheckReport {
+    return analyzeGeometry(this.root, options);
   }
 
   describe(): SceneDescription {

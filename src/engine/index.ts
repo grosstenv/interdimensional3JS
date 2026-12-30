@@ -16,6 +16,17 @@ export {
 export * as geo from './geometry';
 export * as mat from './materials';
 export * as rig from './rig';
+export * as selfcheck from './selfcheck';
+export {
+  analyzeGeometry,
+  isSelfCheckPassing,
+  type SelfCheckCode,
+  type SelfCheckIssue,
+  type SelfCheckOptions,
+  type SelfCheckReport,
+  type SelfCheckSeverity,
+  type SelfCheckSupport,
+} from './selfcheck';
 export { prepareScript } from './script';
 export {
   Studio,
