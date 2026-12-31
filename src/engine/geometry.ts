@@ -860,6 +860,134 @@ export function noise(
   return result;
 }
 
+export type AutoUVMode = 'box' | 'cylindrical';
+
+export interface AutoUVOptions {
+  /** Projection mode: `box` uses dominant-normal triplanar planes; `cylindrical` wraps around Y. */
+  mode?: AutoUVMode;
+  /** UV repetitions across the normalized local bounds (number or `[u, v]`, default 1). */
+  scale?: number | [number, number];
+  /** Margin in UV units kept around each tile before scaling (0-0.49, default 0). */
+  padding?: number;
+}
+
+/**
+ * Generates a clean `uv` attribute for procedural or CSG geometries that lost
+ * usable texture coordinates. Clones the input geometry, preserves its indexed
+ * or non-indexed topology, and maps local positions into `[padding, 1-padding]`
+ * before applying `scale`. Existing `uv` attributes are replaced.
+ */
+export function autoUV(
+  geometry: THREE.BufferGeometry,
+  options: AutoUVOptions = {},
+): THREE.BufferGeometry {
+  const result = geometry.clone();
+  const position = result.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!position) {
+    result.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(0), 2));
+    return result;
+  }
+
+  const count = position.count;
+  let normal = result.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!normal || normal.count !== count) {
+    result.computeVertexNormals();
+    normal = result.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  }
+
+  const mode: AutoUVMode = options.mode === 'cylindrical' ? 'cylindrical' : 'box';
+  const scaleRaw = options.scale ?? 1;
+  const [rawScaleU, rawScaleV] = Array.isArray(scaleRaw) ? scaleRaw : [scaleRaw, scaleRaw];
+  const scaleU = Number.isFinite(rawScaleU) && rawScaleU > 0 ? rawScaleU : 1;
+  const scaleV = Number.isFinite(rawScaleV) && rawScaleV > 0 ? rawScaleV : 1;
+  const paddingRaw = options.padding ?? 0;
+  const padding = THREE.MathUtils.clamp(Number.isFinite(paddingRaw) ? paddingRaw : 0, 0, 0.49);
+  const inset = 1 - padding * 2;
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (z < minZ) minZ = z;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (z > maxZ) maxZ = z;
+  }
+  if (!Number.isFinite(minX)) {
+    minX = minY = minZ = 0;
+    maxX = maxY = maxZ = 0;
+  }
+  const centerX = (minX + maxX) * 0.5;
+  const centerY = (minY + maxY) * 0.5;
+  const centerZ = (minZ + maxZ) * 0.5;
+  const extentX = maxX - minX;
+  const extentY = maxY - minY;
+  const extentZ = maxZ - minZ;
+  const maxExtent = Math.max(extentX, extentY, extentZ) || 1;
+  const height = extentY || 1;
+
+  const centered = (value: number, center: number): number =>
+    THREE.MathUtils.clamp(0.5 + (value - center) / maxExtent, 0, 1);
+  const mapTile = (value: number, scale: number): number => {
+    const safe = Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 1) : 0;
+    return (padding + safe * inset) * scale;
+  };
+
+  const uv = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    let u: number;
+    let v: number;
+
+    if (mode === 'cylindrical') {
+      const ny = Math.abs(normal ? normal.getY(i) : 0);
+      if (ny > 0.75) {
+        // Caps use a planar top/bottom projection instead of pinching at the pole.
+        u = centered(x, centerX);
+        v = centered(z, centerZ);
+      } else {
+        const dx = x - centerX;
+        const dz = z - centerZ;
+        u = Math.hypot(dx, dz) < 1e-9 ? 0.5 : Math.atan2(dz, dx) / (Math.PI * 2) + 0.5;
+        v = (y - minY) / height;
+      }
+    } else {
+      const nx = normal ? normal.getX(i) : 0;
+      const ny = normal ? normal.getY(i) : 1;
+      const nz = normal ? normal.getZ(i) : 0;
+      const ax = Math.abs(nx);
+      const ay = Math.abs(ny);
+      const az = Math.abs(nz);
+      if (ax >= ay && ax >= az) {
+        u = centered(z, centerZ);
+        v = centered(y, centerY);
+      } else if (ay >= ax && ay >= az) {
+        u = centered(x, centerX);
+        v = centered(z, centerZ);
+      } else {
+        u = centered(x, centerX);
+        v = centered(y, centerY);
+      }
+    }
+
+    uv[i * 2] = mapTile(u, scaleU);
+    uv[i * 2 + 1] = mapTile(v, scaleV);
+  }
+
+  result.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return result;
+}
+
 /** Midpoint triangle subdivision (up to 2 iterations), preserving all vertex attributes. */
 export function subdivide(
   geometry: THREE.BufferGeometry,
