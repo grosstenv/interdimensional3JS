@@ -12,7 +12,7 @@ interdimensional3JS is a browser-native, AI-friendly 3D modeling, rigging, and a
 
 - **Live viewport:** PBR preview lighting and shadows, orbit/pan/zoom, click selection, move/rotate/scale gizmo for meshes, groups, and bones, skeleton/grid/wireframe helpers, preset views (perspective, front, side, top), and frame-selection shortcuts.
 - **Script-first modeling:** in-browser TypeScript transpilation with a CodeMirror editor. Compile errors leave the current scene untouched; runtime errors roll back to the last good build.
-- **Procedural & organic sculpting toolkit:** transformed primitives, multi-brush vertex sculpting (`geo.sculpt` with clay/inflate/flatten/pinch/smooth/crease & symmetry), mesh modifiers (`geo.deform`: bend, twist, taper, wave), deterministic surface noise (`geo.noise`), `geo.lathe`, `geo.tube` with radial tapering, `geo.extrude`, `geo.subdivide`, smoothed normals, CSG union/subtract/intersect, PBR material presets, and exportable lights.
+- **Procedural & organic sculpting toolkit:** transformed primitives, multi-brush vertex sculpting (`geo.sculpt` with clay/inflate/flatten/pinch/smooth/crease & symmetry), mesh modifiers (`geo.deform`: bend, twist, taper, wave), deterministic surface noise (`geo.noise`), `geo.lathe`, `geo.tube` with radial tapering, `geo.extrude`, `geo.subdivide`, smoothed normals, `geo.autoUV` box/cylindrical UV reprojection for sculpted and CSG meshes, CSG union/subtract/intersect, PBR material presets, and exportable lights.
 - **Materials & shaders:** DOM-free procedural DataTexture generators (wood grain, brushed/weathered metal, Perlin/simplex noise, grid/checker) with automatic normal and roughness maps, 12 committed ambientCG CC0 1K PBR presets (`metal`, `wood`, `stone`, `fabric`, `brick`, `ground`, `concrete`, `marble`, `leather`, `tiles`, `painted_metal`, `roof`) via `mat.pbrFromCC0(...)`, and custom GLSL materials (`mat.customShader`).
 - **Rigging and animation:** named bone hierarchies, automatic proximity skinning (or rigid bone binding), quaternion/position/scale keyframes, looping clips, CCD inverse kinematics with animatable target gizmos baked into GLB, optional secondary-motion physics preview, and a timeline with transport, scrubbing, speed, and loop controls.
 - **Geometric self-check:** automated floating-part, overlap, and balance diagnostics exposed in the Inspector, `agent inspect --self-check`, and the MCP `inspect` tool.
@@ -34,6 +34,21 @@ npm run build                     # type-check and production bundle
 ```
 
 Edit the builder script on the left and press **Ctrl/Cmd+Enter** or the **Run** button to rebuild. Pick one of the built-in examples from the topbar **Template** menu to load it into the editor and rebuild instantly. Other shortcuts: `W`/`E`/`R` switch move/rotate/scale, `F` frames the selection or scene, and `Space` toggles playback.
+
+Meshes modified by `geo.sculpt`, `geo.deform`, `geo.noise`, or `csg` booleans can regenerate clean UVs for tiled procedural materials before export:
+
+```ts
+const sculpted = geo.sculpt(geo.box(1, 1, 1, { segments: 2 }), [
+  { brush: 'clay', center: [0, 0.5, 0.5], delta: [0, 0, 0.15], radius: 0.6, strength: 0.4 },
+]);
+const boxUV = geo.autoUV(sculpted, { mode: 'box', scale: [2, 2], padding: 0.02 });
+studio.mesh(boxUV, mat.proceduralNoise(), 'SculptedBlock');
+
+const barrel = geo.autoUV(geo.cylinder(0.4, 0.4, 1.1), { mode: 'cylindrical' });
+studio.mesh(barrel, mat.proceduralWood(), 'Barrel');
+```
+
+Options: `mode: 'box' | 'cylindrical'` (default `'box'`), `scale: number | [u, v]` (default `1`), and `padding: 0..0.49` (default `0`). Indexed and non-indexed geometries are both supported.
 
 ### Agent CLI in brief
 

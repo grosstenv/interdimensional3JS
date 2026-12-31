@@ -98,6 +98,10 @@ geo.deform(geometry, ops[]); // op = { type: 'bend'|'twist'|'taper'|'wave', axis
 geo.noise(geometry, { amplitude?, frequency?, octaves?, seed?, axisMask? }); // deterministic normal displacement; axisMask = Vec3 | number
 geo.subdivide(geometry, iterations?); // midpoint subdivision, max 2 iterations; clones
 geo.smooth(geometry, creaseDeg?); geo.dispose(geometry);
+// geo.autoUV(geometry, options?): clone geometry and replace `uv` using world-scale projection.
+// options = { mode?: 'box' | 'cylindrical', scale?: number | [u, v], padding?: number }
+// box = dominant-normal triplanar planes; cylindrical = wrap around Y with planar caps.
+geo.autoUV(geometry, { mode: 'box', scale: 1, padding: 0 });
 
 // mat: PBR presets; options = THREE.MeshStandardMaterialParameters (color may also be passed in options).
 mat.pbr(color?, options?); mat.metal(color?, options?); mat.plastic(color?, options?); mat.glow(color?, intensity?, options?);
@@ -145,6 +149,24 @@ sim.step(deltaSeconds); sim.reset(); sim.dispose(); // preview-only; Timeline ha
 
 // exports (src/engine): buildGLB(root, clips), buildOBJ(root), generateModelCode(root, clips)
 exportScene(root, clips, format: 'glb' | 'obj' | 'ts', { clip?, filename? }): Promise<SceneExport>;
+```
+
+### Auto UV projection
+
+`geo.autoUV(geometry, options?)` clones a geometry and writes a new `uv` attribute for procedural meshes that lost usable coordinates after `geo.sculpt`, `geo.deform`, `geo.noise`, `geo.subdivide`, or `csg.*` booleans. Works with both indexed and non-indexed `BufferGeometry`.
+
+- `mode`: `'box'` (default) selects the dominant normal axis per vertex for triplanar box projection; `'cylindrical'` wraps around Y and projects caps planarly.
+- `scale`: number or `[u, v]` UV repeats across the normalized model bounds (default `1`).
+- `padding`: UV margin inside each tile, from `0` to `0.49` (default `0`), useful to avoid texture bleeding.
+
+```ts
+const rockGeo = geo.sculpt(geo.sphere(0.5, { segments: 24 }), [
+  { brush: 'clay', center: [0.2, 0.2, 0.4], delta: [0, 0.1, 0.08], radius: 0.4, strength: 0.4 },
+]);
+studio.mesh(geo.autoUV(rockGeo, { mode: 'box', scale: [2, 2], padding: 0.02 }), mat.proceduralNoise(), 'Rock');
+
+const barrelGeo = geo.autoUV(geo.cylinder(0.4, 0.4, 1.1), { mode: 'cylindrical', scale: 1 });
+studio.mesh(barrelGeo, mat.proceduralWood({ repeat: 1 }), 'Barrel');
 ```
 
 Animation targets are bone or object names. The viewport auto-plays the first clip on each build; playback controls live in the Timeline panel.
