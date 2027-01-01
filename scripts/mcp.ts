@@ -235,6 +235,8 @@ server.registerTool(
       format: z.enum(['glb', 'obj', 'ts']).describe('Export format: glb, obj, or ts.'),
       clip: z.string().optional().describe('Animation clip to export (glb/ts; obj ignores clips).'),
       filename: z.string().optional().describe('Embedded filename override.'),
+      bakeTextures: z.boolean().optional().describe('Bake procedural and custom shader materials into UV-space PBR albedo/roughness/normal textures before GLB export (glb only).'),
+      bakeSize: z.number().int().min(16).max(4096).optional().describe('Baked texture resolution in pixels (default 512; glb only).'),
       out: z.string().optional().describe('Output file or directory path (default: suggested filename in the working directory).'),
     },
   },
@@ -245,6 +247,8 @@ server.registerTool(
         const args = ['export', input.format, ...prepared.args];
         if (input.clip !== undefined) args.push('--clip', input.clip);
         if (input.filename !== undefined) args.push('--filename', input.filename);
+        if (input.bakeTextures) args.push('--bake-textures');
+        if (input.bakeSize !== undefined) args.push('--bake-size', String(input.bakeSize));
         if (input.out !== undefined) args.push('--out', input.out);
         const result = await runAgent(args);
         return textContent(resultText(result), result.code !== 0);

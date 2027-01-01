@@ -32,6 +32,10 @@ export interface ExportRequestOptions {
   filename?: string;
   /** Export only this named clip (GLB and standalone TS). */
   clip?: string;
+  /** Bake procedural and customShader materials into PBR textures before GLB export. */
+  bakeTextures?: boolean;
+  /** Baked texture resolution in pixels (default 512). */
+  bakeSize?: number;
   /** Trigger a browser download immediately after encoding. */
   download?: boolean;
 }
@@ -427,6 +431,8 @@ export class StudioApp {
     const result = await exportScene(this.studio.root, this.studio.clips, format, {
       clip: options.clip,
       filename,
+      ...(options.bakeTextures !== undefined ? { bakeTextures: options.bakeTextures } : {}),
+      ...(options.bakeSize !== undefined ? { bakeSize: options.bakeSize } : {}),
     });
     if (options.download) this.downloadExport(result);
     return result;

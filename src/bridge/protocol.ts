@@ -36,7 +36,16 @@ export interface AgentCommandMap {
     /** Framing multiplier (default 1; 2 frames 2x closer, 0.5 frames wider). */
     zoom?: number;
   };
-  export: { type: 'export'; format: ExportFormat; clip?: string; filename?: string };
+  export: {
+    type: 'export';
+    format: ExportFormat;
+    clip?: string;
+    filename?: string;
+    /** Bake procedural and customShader materials into PBR textures (GLB only). */
+    bakeTextures?: boolean;
+    /** Baked texture resolution in pixels (default 512). */
+    bakeSize?: number;
+  };
 }
 
 export type AgentCommandType = keyof AgentCommandMap;

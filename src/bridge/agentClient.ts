@@ -201,9 +201,20 @@ export async function executeAgentCommand(app: StudioApp, command: AgentCommand)
       if (!isExportFormat(command.format)) {
         throw new Error(`Unknown export format "${String(command.format)}". Use: glb, obj, ts.`);
       }
+      if (
+        command.bakeSize !== undefined &&
+        (typeof command.bakeSize !== 'number' || !Number.isFinite(command.bakeSize) || command.bakeSize <= 0)
+      ) {
+        throw new Error('export bakeSize must be a positive number.');
+      }
+      if ((command.bakeTextures || command.bakeSize !== undefined) && command.format !== 'glb') {
+        throw new Error('Texture baking is only supported for glb exports.');
+      }
       return app.exportCurrent(command.format, {
         ...(command.clip !== undefined ? { clip: command.clip } : {}),
         ...(command.filename !== undefined ? { filename: command.filename } : {}),
+        ...(command.bakeTextures !== undefined ? { bakeTextures: command.bakeTextures } : {}),
+        ...(command.bakeSize !== undefined ? { bakeSize: command.bakeSize } : {}),
       });
     }
     default: {

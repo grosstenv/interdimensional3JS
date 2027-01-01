@@ -44,7 +44,8 @@ shot:     --out/-o <file.png>, --view <perspective|front|side|top>,
           --views <a,b,...>, --width <px>, --height <px>,
           --clip <name>, --time <seconds>, --pause, --no-clean,
           --focus <object-or-bone>, --zoom <multiplier>
-export:   --out/-o <path>, --clip <name>, --filename <name>
+export:   --out/-o <path>, --clip <name>, --filename <name>,
+          --bake-textures, --bake-size <px>  (GLB only)
 inspect:  --name <object-name>, --json, --self-check
 shot/export/inspect: --script <file> (or "-") builds that script first in the same session
 
@@ -75,6 +76,7 @@ const VALUE_FLAGS = new Set([
   'zoom',
   'name',
   'filename',
+  'bake-size',
   'eval',
   'script',
 ]);
@@ -606,18 +608,28 @@ async function runCli(parsed: ParsedArgs): Promise<number> {
       break;
     }
     case 'export': {
-      ensureFlags(flags, ['out', 'clip', 'filename', 'script']);
+      ensureFlags(flags, ['out', 'clip', 'filename', 'script', 'bake-textures', 'bake-size']);
       prelude = preludeCommand(flags);
       if (positionals.length !== 1) throw new Error('export needs one format: glb, obj, or ts.');
       const format = positionals[0].toLowerCase();
       if (format !== 'glb' && format !== 'obj' && format !== 'ts') {
         throw new Error(`Unknown export format "${positionals[0]}". Use glb, obj, or ts.`);
       }
+      const bakeSize = intFlag(flags, 'bake-size');
+      const bakeTextures = Boolean(flags['bake-textures']) || bakeSize !== undefined;
+      if (bakeTextures && format !== 'glb') {
+        throw new Error('--bake-textures and --bake-size are only supported for glb exports.');
+      }
+      if (bakeSize !== undefined && (bakeSize < 16 || bakeSize > 4096)) {
+        throw new Error('--bake-size must be between 16 and 4096 pixels.');
+      }
       agentCommand = {
         type: 'export',
         format: format as ExportFormat,
         ...(stringFlag(flags, 'clip') !== undefined ? { clip: stringFlag(flags, 'clip')! } : {}),
         ...(stringFlag(flags, 'filename') !== undefined ? { filename: stringFlag(flags, 'filename')! } : {}),
+        ...(bakeTextures ? { bakeTextures: true } : {}),
+        ...(bakeSize !== undefined ? { bakeSize } : {}),
       };
       execute = (response) => handleExportResult(flags, response.result as SceneExport);
       break;
