@@ -14,13 +14,14 @@ npm run --silent agent -- shot --view perspective --out shots/model.png
 npm run --silent agent -- shot --script model.ts --views perspective,front,side --clip Wave --time 0.8 --out shots/turn.png
 npm run --silent agent -- shot --script model.ts --view perspective --focus Head --zoom 1.5 --out shots/head.png
 npm run --silent agent -- export glb --script model.ts --clip Wave --out model.glb   # glb | obj | ts
+npm run --silent agent -- export glb --script model.ts --bake-textures --bake-size 1024 --out model.glb
 npm run --silent agent -- inspect --script model.ts --name Arm --json
 npm run --silent agent -- inspect --script model.ts --self-check --json
 npm run --silent agent -- reset
 ```
 
 - `shot`: `--view`/`--views perspective,front,side,top`; `--width`/`--height` default 1024x768; `--clip`, `--time`, `--pause` freeze a deterministic pose; `--no-clean` shows grid/helpers/skeleton/gizmo (clean by default); `--focus <objectOrBoneName>` frames a named mesh, group, or bone tightly (e.g. `--focus Head`), and `--zoom <multiplier>` scales framing (default 1; `--zoom 1.5` is 1.5x closer, works with or without `--focus`). Multi-view `--out file.png` writes `file-perspective.png`, `file-front.png`, ...; default output is `shots/<view>.png`.
-- `export`: `glb` carries skeleton and clips; `ts` is a standalone `createModel()` module; `obj` is static and ignores `--clip`. `--filename` overrides the embedded name; default output is the suggested filename in the current directory.
+- `export`: `glb` carries skeleton and clips; `ts` is a standalone `createModel()` module; `obj` is static and ignores `--clip`. `--filename` overrides the embedded name; default output is the suggested filename in the current directory. For `glb`, `--bake-textures` bakes procedural `DataTexture` materials and `mat.customShader` materials into UV-space PBR `albedo`, `roughness`/`metalness`, and `normal` maps on standard `MeshStandardMaterial` instances before export; `--bake-size <px>` sets the square texture resolution (default `512`, allowed `16`-`4096`). Both flags are `glb`-only, and passing `--bake-size` implies `--bake-textures`.
 - The CLI drives a connected interactive browser tab when present (shared scene state). Otherwise it starts the dev server if needed and runs a fresh headless Chromium per command: state is isolated, so pass `--script` for build-then-shot/export/inspect, or keep the dev server open in a browser. `--url` or `STUDIO_URL` targets another dev server. Exit code is non-zero on failed builds or commands. Use `--silent` when piping `inspect --json`.
 
 ## Built-in templates
@@ -51,7 +52,7 @@ for f in src/examples/*.ts; do npm run --silent agent -- inspect --script "$f" -
 - `exec`: `{ script? | code?, source? }` builds a model and returns status/scene summary.
 - `shot`: `{ script? | code?, view? | views?, width?, height?, clip?, time?, pause?, clean?, focus?, zoom? }` returns rendered PNG image content. Use `focus: "Head"` with `zoom: 1.5` for close-up inspection.
 - `inspect`: `{ script? | code?, name?, selfCheck? }` returns the JSON scene/UI/object description and optional geometric self-check diagnostics.
-- `export`: `{ script? | code?, format: "glb"|"obj"|"ts", clip?, filename?, out? }` writes an export and returns the path summary.
+- `export`: `{ script? | code?, format: "glb"|"obj"|"ts", clip?, filename?, bakeTextures?, bakeSize?, out? }` writes an export and returns the path summary. For `glb`, set `bakeTextures: true` to bake procedural/custom shader materials into PBR maps and use `bakeSize` (default `512`) to choose the texture resolution, for example `{ format: "glb", script: "model.ts", bakeTextures: true, bakeSize: 1024, out: "model.glb" }`.
 
 Point an MCP client at `command: "npm"`, `args: ["run", "--silent", "mcp"]`, `cwd: <repo root>`. Relative paths resolve from the server process working directory. Each tool call follows the CLI's interactive-first/headless-fallback behavior.
 
@@ -70,7 +71,7 @@ Commands and `result` shapes (`exec`/`reset` -> `{ ok, outcome, durationMs, erro
 - `{ "type": "inspect", "name": "Arm", "selfCheck": true }` (omit `name` for the current selection; `selfCheck` adds the `selfCheck` report)
 - `{ "type": "reset" }`
 - `{ "type": "shot", "views": ["perspective"], "width": 1024, "height": 768, "clean": true, "clip": "Wave", "time": 0.8, "pause": false, "focus": "Head", "zoom": 1.5 }`
-- `{ "type": "export", "format": "glb", "clip": "Wave", "filename": "model.glb" }`
+- `{ "type": "export", "format": "glb", "clip": "Wave", "filename": "model.glb", "bakeTextures": true, "bakeSize": 1024 }`
 
 Example: `curl -s http://127.0.0.1:5173/__agent/command -H 'Content-Type: application/json' -d '{"command":{"type":"inspect"}}'`. Protocol types live in `src/bridge/protocol.ts`.
 
@@ -147,8 +148,10 @@ physics.markBody(object, { gravityScale?, stiffness?, damping?, bounce?, windSca
 const sim = physics.createSecondarySimulation(root, { gravity?, groundY?, wind?, stiffness?, damping?, autoRegister? });
 sim.step(deltaSeconds); sim.reset(); sim.dispose(); // preview-only; Timeline has a Physics Preview toggle.
 
-// exports (src/engine): buildGLB(root, clips), buildOBJ(root), generateModelCode(root, clips)
-exportScene(root, clips, format: 'glb' | 'obj' | 'ts', { clip?, filename? }): Promise<SceneExport>;
+// exports (src/engine): buildGLB(root, clips, { bakeTextures?, bakeSize? }), buildOBJ(root), generateModelCode(root, clips)
+exportScene(root, clips, format: 'glb' | 'obj' | 'ts', { clip?, filename?, bakeTextures?, bakeSize? }): Promise<SceneExport>;
+// Texture baking: bakeMaterial(material, { size?, geometry?, matrixWorld? }), bakeSceneMaterials(root, { size? })
+// converts procedural DataTexture and customShader materials into MeshStandardMaterial PBR maps.
 ```
 
 ### Auto UV projection

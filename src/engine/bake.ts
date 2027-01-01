@@ -86,9 +86,18 @@ function sampleTexture(tex: THREE.Texture, u: number, v: number): RGBA | null {
   const channels = Math.max(1, Math.floor(data.length / (width * height)));
   const scale = data instanceof Float32Array ? 1 : 1 / 255;
 
+  const wrapIndex = (value: number, max: number, mode: THREE.Wrapping): number => {
+    if (mode === THREE.RepeatWrapping) return ((value % max) + max) % max;
+    if (mode === THREE.MirroredRepeatWrapping) {
+      const period = max * 2;
+      const wrapped = ((value % period) + period) % period;
+      return wrapped >= max ? period - 1 - wrapped : wrapped;
+    }
+    return Math.max(0, Math.min(max - 1, value));
+  };
   const at = (px: number, py: number, channel: number): number => {
-    const cx = ((px % width) + width) % width;
-    const cy = ((py % height) + height) % height;
+    const cx = wrapIndex(px, width, tex.wrapS);
+    const cy = wrapIndex(py, height, tex.wrapT);
     const c = Math.min(channel, channels - 1);
     return (data[(cy * width + cx) * channels + c] ?? 0) * scale;
   };
@@ -144,6 +153,8 @@ function createBakedMaterial(
   const normal = makeDataTexture(normalData, size, THREE.NoColorSpace, `${label}_normal`);
 
   const standard = source as THREE.MeshStandardMaterial;
+  const sourceNormalScale =
+    standard.normalScale instanceof THREE.Vector2 ? standard.normalScale : new THREE.Vector2(1, 1);
   const material = new THREE.MeshStandardMaterial({
     name: source.name || `${source.type}_baked`,
     map: albedo,
@@ -153,10 +164,8 @@ function createBakedMaterial(
     roughness: 1,
     metalness: 1,
     color: 0xffffff,
-    normalScale:
-      standard.normalScale instanceof THREE.Vector2
-        ? standard.normalScale.clone()
-        : new THREE.Vector2(1, 1),
+    // Keep X scale but zero Y so GLTFExporter does not try to canvas-flip a DataTexture.
+    normalScale: new THREE.Vector2(Math.abs(sourceNormalScale.x) || 1, 0),
     emissive: standard.emissive instanceof THREE.Color ? standard.emissive.clone() : new THREE.Color(0, 0, 0),
     emissiveIntensity: typeof standard.emissiveIntensity === 'number' ? standard.emissiveIntensity : 1,
     side: source.side,
