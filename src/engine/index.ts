@@ -1,4 +1,14 @@
 export * as anim from './animation';
+export {
+  bakeMaterial,
+  bakeMaterialToStandard,
+  bakeSceneMaterials,
+  bakeTextures,
+  needsTextureBake,
+  type BakeMaterialContext,
+  type BakedMaterials,
+  type BakeTexturesOptions,
+} from './bake';
 export { generateModelCode } from './codegen';
 export * as csg from './csg';
 export {

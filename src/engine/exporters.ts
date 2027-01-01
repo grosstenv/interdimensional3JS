@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+import { bakeSceneMaterials } from './bake';
 import { generateModelCode } from './codegen';
 import { bakeIKClips } from './rig';
 
@@ -12,6 +13,10 @@ export interface SceneExportOptions {
   clip?: string;
   /** Defaults to `model.<ext>`. */
   filename?: string;
+  /** Bake procedural DataTexture and customShader materials into PBR maps before GLB export. */
+  bakeTextures?: boolean;
+  /** Baked texture resolution in pixels (default 512). */
+  bakeSize?: number;
 }
 
 export interface SceneExport {
@@ -51,17 +56,31 @@ export function encodeBase64(buffer: ArrayBuffer): string {
 }
 
 /** Binary glTF containing the visible asset hierarchy, skin, and selected clips. */
-export async function buildGLB(root: THREE.Object3D, clips: THREE.AnimationClip[]): Promise<ArrayBuffer> {
+export async function buildGLB(
+  root: THREE.Object3D,
+  clips: THREE.AnimationClip[],
+  options: Pick<SceneExportOptions, 'bakeTextures' | 'bakeSize'> = {},
+): Promise<ArrayBuffer> {
   const exporter = new GLTFExporter();
   const bakedClips = bakeIKClips(root, clips);
-  const result = await exporter.parseAsync(root, {
-    binary: true,
-    animations: bakedClips,
-    onlyVisible: true,
-    trs: true,
-  });
-  if (!(result instanceof ArrayBuffer)) throw new Error('GLTFExporter did not return binary glTF data.');
-  return result;
+  const baked = options.bakeTextures
+    ? bakeSceneMaterials(root, {
+        ...(options.bakeSize !== undefined ? { size: options.bakeSize } : {}),
+      })
+    : null;
+  try {
+    const result = await exporter.parseAsync(root, {
+      binary: true,
+      animations: bakedClips,
+      onlyVisible: true,
+      trs: true,
+    });
+    if (!(result instanceof ArrayBuffer)) throw new Error('GLTFExporter did not return binary glTF data.');
+    return result;
+  } finally {
+    baked?.restore();
+    baked?.dispose();
+  }
 }
 
 /** Wavefront OBJ text at the current (static) pose. OBJ carries no skeleton or animation. */
@@ -83,7 +102,10 @@ export async function exportScene(
   const selected = selectClips(clips, options.clip);
 
   if (format === 'glb') {
-    const binary = await buildGLB(root, selected);
+    const binary = await buildGLB(root, selected, {
+      ...(options.bakeTextures !== undefined ? { bakeTextures: options.bakeTextures } : {}),
+      ...(options.bakeSize !== undefined ? { bakeSize: options.bakeSize } : {}),
+    });
     return {
       format,
       encoding: 'base64',
