@@ -82,8 +82,38 @@ function ensureExportTangents(root: THREE.Object3D): void {
       return;
     }
     geometry.computeTangents();
+    sanitizeTangents(geometry);
     seen.add(geometry);
   });
+}
+
+/**
+ * Repairs zero-length and invalid-sign tangents that computeTangents() leaves
+ * on degenerate or pole triangles, which glTF-Validator rejects.
+ */
+function sanitizeTangents(geometry: THREE.BufferGeometry): void {
+  const tangent = geometry.getAttribute('tangent');
+  if (!tangent) return;
+  for (let i = 0; i < tangent.count; i++) {
+    let tx = tangent.getX(i);
+    let ty = tangent.getY(i);
+    let tz = tangent.getZ(i);
+    const tw = tangent.getW(i);
+    const lengthSq = tx * tx + ty * ty + tz * tz;
+    if (lengthSq >= 1e-6 && Math.abs(tw) === 1) continue;
+    const length = Math.sqrt(lengthSq);
+    if (length > 0) {
+      tx /= length;
+      ty /= length;
+      tz /= length;
+    } else {
+      tx = 1;
+      ty = 0;
+      tz = 0;
+    }
+    tangent.setXYZW(i, tx, ty, tz, tw < 0 ? -1 : 1);
+  }
+  tangent.needsUpdate = true;
 }
 
 /** Binary glTF containing the visible asset hierarchy, skin, and selected clips. */
