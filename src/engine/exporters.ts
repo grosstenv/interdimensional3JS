@@ -55,6 +55,37 @@ export function encodeBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
+/**
+ * Computes MikkTSpace tangent attributes for indexed normal-mapped meshes that
+ * have position/normal/uv data. glTF materials with normal maps need explicit
+ * tangents to avoid validator MESH_PRIMITIVE_GENERATED_TANGENT_SPACE warnings.
+ */
+function ensureExportTangents(root: THREE.Object3D): void {
+  const seen = new Set<THREE.BufferGeometry>();
+  root.updateMatrixWorld(true);
+  root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const usesNormalMap = materials.some((material) =>
+      Boolean((material as THREE.MeshStandardMaterial | undefined)?.normalMap),
+    );
+    if (!usesNormalMap) return;
+    const geometry = mesh.geometry;
+    if (seen.has(geometry) || geometry.getAttribute('tangent')) return;
+    if (!geometry.index) return;
+    if (
+      !geometry.getAttribute('position') ||
+      !geometry.getAttribute('normal') ||
+      !geometry.getAttribute('uv')
+    ) {
+      return;
+    }
+    geometry.computeTangents();
+    seen.add(geometry);
+  });
+}
+
 /** Binary glTF containing the visible asset hierarchy, skin, and selected clips. */
 export async function buildGLB(
   root: THREE.Object3D,
@@ -69,6 +100,7 @@ export async function buildGLB(
       })
     : null;
   try {
+    ensureExportTangents(root);
     const result = await exporter.parseAsync(root, {
       binary: true,
       animations: bakedClips,

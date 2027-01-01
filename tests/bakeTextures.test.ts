@@ -112,6 +112,22 @@ test('bakeMaterial samples procedural DataTextures into standard PBR maps', () =
   assert.deepEqual(Array.from(normal.subarray(0, 4)), [128, 128, 255, 255]);
 });
 
+test('headless shader baking falls back to named color uniforms', () => {
+  const canopy = customShader({
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }',
+    uniforms: {
+      uColorA: new THREE.Color(0x1f5b3a),
+      uColorB: new THREE.Color(0x8fcf5f),
+      uRim: new THREE.Color(0xd8f09a),
+    },
+  });
+  const baked = bakeMaterial(canopy, { size: 8 });
+  const albedo = asData(baked.map);
+  assert.ok(albedo[1] > albedo[0] && albedo[1] > albedo[2], 'expected green foliage albedo');
+  assert.ok(albedo[1] > 60, `expected non-grey green, got rgb ${albedo[0]},${albedo[1]},${albedo[2]}`);
+});
+
 test('bakeSceneMaterials converts shader materials, preserves slots, and restores on dispose', () => {
   const root = new THREE.Group();
   const shader = customShader({
@@ -155,6 +171,7 @@ interface GlbJson {
   }>;
   images?: Array<{ bufferView?: number; mimeType?: string }>;
   bufferViews?: Array<{ byteOffset?: number; byteLength: number }>;
+  meshes?: Array<{ primitives?: Array<{ attributes?: Record<string, number> }> }>;
 }
 
 function parseGlb(buffer: Buffer): { json: GlbJson; binaryOffset: number } {
@@ -181,7 +198,7 @@ test('CLI exports GLB with --bake-textures and --bake-size', () => {
     uniforms: { roughness: 0.3, metalness: 0.15 },
     name: 'BakedEnergy',
   });
-  studio.mesh(geo.roundedBox(1, 1, 1, 0.1, { position: [-1, 0.5, 0] }), mat.proceduralWood({ repeat: 2, size: 64 }), 'WoodBox');
+  studio.mesh(geo.box(1, 1, 1, { position: [-1, 0.5, 0] }), mat.proceduralWood({ repeat: 2, size: 64 }), 'WoodBox');
   studio.mesh(geo.torus(0.4, 0.14, { position: [1, 0.6, 0] }), shader, 'ShaderRing');
 }
 `,
@@ -222,6 +239,12 @@ test('CLI exports GLB with --bake-textures and --bake-size', () => {
       assert.ok(material.pbrMetallicRoughness?.baseColorTexture, 'missing baked albedo map');
       assert.ok(material.pbrMetallicRoughness?.metallicRoughnessTexture, 'missing baked roughness map');
       assert.ok(material.normalTexture, 'missing baked normal map');
+    }
+
+    const primitives = (json.meshes ?? []).flatMap((mesh) => mesh.primitives ?? []);
+    assert.ok(primitives.length >= 2);
+    for (const primitive of primitives) {
+      assert.ok(primitive.attributes?.TANGENT !== undefined, 'normal-mapped mesh should export explicit tangents');
     }
 
     const images = json.images ?? [];

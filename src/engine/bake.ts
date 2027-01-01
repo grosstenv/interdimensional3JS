@@ -390,24 +390,34 @@ class GpuBakeContext {
     mesh.matrixAutoUpdate = false;
     if (matrixWorld) mesh.matrix.copy(matrixWorld);
     mesh.matrixWorld.copy(mesh.matrix);
+    // The injected UV-space clip position ignores the mesh's world-space bounds,
+    // so disable frustum culling or world-offset meshes (e.g. tree canopies) get culled.
+    mesh.frustumCulled = false;
     scene.add(mesh);
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const renderTarget = new THREE.WebGLRenderTarget(size, size, {
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: false,
+      stencilBuffer: false,
+    });
+    renderTarget.texture.colorSpace = THREE.NoColorSpace;
 
     const pixels = new Uint8Array(size * size * 4);
     try {
-      renderer.setRenderTarget(null);
-      renderer.setSize(size, size, false);
+      renderer.setRenderTarget(renderTarget);
       renderer.setViewport(0, 0, size, size);
       renderer.setScissorTest(false);
-      renderer.setClearColor(0x000000, 1);
+      renderer.setClearColor(0x000000, 0);
       renderer.clear();
       renderer.render(scene, camera);
-      const gl = renderer.getContext();
-      gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      renderer.readRenderTargetPixels(renderTarget, 0, 0, size, size, pixels);
       return pixels;
     } catch {
       return null;
     } finally {
+      renderer.setRenderTarget(null);
+      renderTarget.dispose();
       clone.dispose();
       scene.remove(mesh);
     }
@@ -422,18 +432,74 @@ class GpuBakeContext {
   }
 }
 
-function uniformColor(uniforms: Record<string, THREE.IUniform> | undefined): THREE.Color | null {
-  if (!uniforms) return null;
-  const keys = ['color', 'uColor', 'baseColor', 'albedo', 'tint'];
-  for (const key of keys) {
-    const value = uniforms[key]?.value as unknown;
-    if (value instanceof THREE.Color) return value.clone();
-    if (typeof value === 'number' || typeof value === 'string') return new THREE.Color(value);
-    if (Array.isArray(value) && value.length >= 3 && value.every((item) => typeof item === 'number')) {
-      return new THREE.Color().setRGB(value[0], value[1], value[2]);
+function colorFromUniformValue(value: unknown): THREE.Color | null {
+  if (value instanceof THREE.Color) return value.clone();
+  if (typeof value === 'number' || typeof value === 'string') {
+    try {
+      return new THREE.Color(value as THREE.ColorRepresentation);
+    } catch {
+      return null;
     }
   }
+  if (
+    Array.isArray(value) &&
+    value.length >= 3 &&
+    value.every((item) => typeof item === 'number' && Number.isFinite(item))
+  ) {
+    return new THREE.Color().setRGB(value[0], value[1], value[2]);
+  }
   return null;
+}
+
+function isAuxiliaryColorName(name: string): boolean {
+  return /(rim|emissive|glow|spec|highlight|shadow|outline|fog|light)/i.test(name);
+}
+
+/** Extracts a representative base color from common shader color uniforms. */
+function uniformColor(uniforms: Record<string, THREE.IUniform> | undefined): THREE.Color | null {
+  if (!uniforms) return null;
+
+  // Prefer explicit primary color uniform names when present.
+  const primaryKeys = [
+    'color',
+    'uColor',
+    'baseColor',
+    'uBaseColor',
+    'albedo',
+    'uAlbedo',
+    'tint',
+    'uTint',
+  ];
+  for (const key of primaryKeys) {
+    const color = colorFromUniformValue(uniforms[key]?.value);
+    if (color) return color;
+  }
+
+  // Otherwise average named color/albedo/tint uniforms such as uColorA/uColorB,
+  // skipping lighting accents like rim or emissive colors.
+  const named: THREE.Color[] = [];
+  const nonAuxiliary: THREE.Color[] = [];
+  const allColors: THREE.Color[] = [];
+  for (const [key, uniform] of Object.entries(uniforms)) {
+    const color = colorFromUniformValue(uniform?.value);
+    if (!color) continue;
+    allColors.push(color);
+    if (isAuxiliaryColorName(key)) continue;
+    nonAuxiliary.push(color);
+    if (/(color|colour|albedo|tint)/i.test(key)) named.push(color);
+  }
+  const candidates = named.length > 0 ? named : nonAuxiliary.length > 0 ? nonAuxiliary : allColors;
+  if (candidates.length === 0) return null;
+  const mixed = new THREE.Color(0, 0, 0);
+  for (const color of candidates) {
+    mixed.r += color.r;
+    mixed.g += color.g;
+    mixed.b += color.b;
+  }
+  mixed.r /= candidates.length;
+  mixed.g /= candidates.length;
+  mixed.b /= candidates.length;
+  return mixed;
 }
 
 function uniformNumber(
@@ -496,17 +562,28 @@ function bakeShaderMaterial(
         ? gpu.bakeShader(material, context.geometry, undefined, size)
         : null;
 
-  if (rendered) {
+  const r = toByte(linearToSrgb(scalars.color.r));
+  const g = toByte(linearToSrgb(scalars.color.g));
+  const b = toByte(linearToSrgb(scalars.color.b));
+  const renderedSomething = rendered ? rendered.some((value) => value !== 0) : false;
+  if (rendered && renderedSomething) {
+    // ShaderMaterial fragment output is linear; albedo DataTextures are sRGB encoded.
     for (let i = 0; i < rendered.length; i += 4) {
-      albedoData[i] = rendered[i];
-      albedoData[i + 1] = rendered[i + 1];
-      albedoData[i + 2] = rendered[i + 2];
-      albedoData[i + 3] = material.transparent ? rendered[i + 3] : 255;
+      const alpha = rendered[i + 3];
+      if (alpha === 0) {
+        // UV background/gaps: fill with the shader's base color so mipmaps do not bleed black.
+        albedoData[i] = r;
+        albedoData[i + 1] = g;
+        albedoData[i + 2] = b;
+        albedoData[i + 3] = material.transparent ? 0 : 255;
+        continue;
+      }
+      albedoData[i] = toByte(linearToSrgb(rendered[i] / 255));
+      albedoData[i + 1] = toByte(linearToSrgb(rendered[i + 1] / 255));
+      albedoData[i + 2] = toByte(linearToSrgb(rendered[i + 2] / 255));
+      albedoData[i + 3] = material.transparent ? alpha : 255;
     }
   } else {
-    const r = toByte(linearToSrgb(scalars.color.r));
-    const g = toByte(linearToSrgb(scalars.color.g));
-    const b = toByte(linearToSrgb(scalars.color.b));
     for (let i = 0; i < albedoData.length; i += 4) {
       albedoData[i] = r;
       albedoData[i + 1] = g;
