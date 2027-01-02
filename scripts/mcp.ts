@@ -198,7 +198,7 @@ server.registerTool(
   {
     title: 'Inspect scene',
     description:
-      'Return JSON describing the current scene, UI state, timeline, and optionally a named object. Pass "script"/"code" to build a model first.',
+      'Return JSON describing the current scene (including scene.sockets with world-space position and rotation), UI state, timeline, and optionally a named object. Pass "script"/"code" to build a model first.',
     inputSchema: {
       ...scriptInputSchema,
       name: z.string().optional().describe('Object name to inspect in detail (omit for the scene and current selection).'),

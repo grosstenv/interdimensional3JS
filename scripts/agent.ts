@@ -489,8 +489,19 @@ function printSelfCheck(result: InspectResult): void {
   }
 }
 
+function printSockets(scene: SceneDescription): void {
+  if (scene.sockets.length === 0) return;
+  console.log(`Sockets (${scene.sockets.length}):`);
+  for (const socket of scene.sockets) {
+    console.log(
+      `  ${socket.name} · world position [${socket.position.join(', ')}] · world rotation [${socket.rotation.join(', ')}] rad`,
+    );
+  }
+}
+
 function printInspect(result: InspectResult): void {
   printSceneSummary(result.scene);
+  printSockets(result.scene);
   const ui = result.ui;
   console.log(
     `UI: view ${ui.view} · mode ${ui.mode} · wireframe ${ui.wireframe ? 'on' : 'off'} · skeleton ${ui.skeletonVisible ? 'on' : 'off'}`,

@@ -130,6 +130,7 @@ export interface InspectUi {
 }
 
 export interface InspectResult {
+  /** Scene description including world-space `sockets` (name, position, rotation in radians). */
   scene: SceneDescription;
   ui: InspectUi;
   object: InspectObject | null;
