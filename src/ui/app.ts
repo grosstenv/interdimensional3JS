@@ -36,6 +36,8 @@ export interface ExportRequestOptions {
   bakeTextures?: boolean;
   /** Baked texture resolution in pixels (default 512). */
   bakeSize?: number;
+  /** Bake secondary physics simulation into keyframe tracks (GLB only). */
+  bakePhysics?: boolean;
   /** Trigger a browser download immediately after encoding. */
   download?: boolean;
 }
@@ -433,6 +435,7 @@ export class StudioApp {
       filename,
       ...(options.bakeTextures !== undefined ? { bakeTextures: options.bakeTextures } : {}),
       ...(options.bakeSize !== undefined ? { bakeSize: options.bakeSize } : {}),
+      ...(options.bakePhysics !== undefined ? { bakePhysics: options.bakePhysics } : {}),
     });
     if (options.download) this.downloadExport(result);
     return result;

@@ -210,11 +210,18 @@ export async function executeAgentCommand(app: StudioApp, command: AgentCommand)
       if ((command.bakeTextures || command.bakeSize !== undefined) && command.format !== 'glb') {
         throw new Error('Texture baking is only supported for glb exports.');
       }
+      if (command.bakePhysics !== undefined && typeof command.bakePhysics !== 'boolean') {
+        throw new Error('export bakePhysics must be a boolean.');
+      }
+      if (command.bakePhysics && command.format !== 'glb') {
+        throw new Error('Physics baking is only supported for glb exports.');
+      }
       return app.exportCurrent(command.format, {
         ...(command.clip !== undefined ? { clip: command.clip } : {}),
         ...(command.filename !== undefined ? { filename: command.filename } : {}),
         ...(command.bakeTextures !== undefined ? { bakeTextures: command.bakeTextures } : {}),
         ...(command.bakeSize !== undefined ? { bakeSize: command.bakeSize } : {}),
+        ...(command.bakePhysics !== undefined ? { bakePhysics: command.bakePhysics } : {}),
       });
     }
     default: {

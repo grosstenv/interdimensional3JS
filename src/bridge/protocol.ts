@@ -45,6 +45,8 @@ export interface AgentCommandMap {
     bakeTextures?: boolean;
     /** Baked texture resolution in pixels (default 512). */
     bakeSize?: number;
+    /** Bake secondary physics simulation into keyframe tracks (GLB only). */
+    bakePhysics?: boolean;
   };
 }
 

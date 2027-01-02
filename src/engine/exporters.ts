@@ -3,6 +3,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { bakeSceneMaterials } from './bake';
 import { generateModelCode } from './codegen';
+import { bakeClips } from './physics';
 import { bakeIKClips } from './rig';
 
 export type ExportFormat = 'glb' | 'obj' | 'ts';
@@ -17,6 +18,8 @@ export interface SceneExportOptions {
   bakeTextures?: boolean;
   /** Baked texture resolution in pixels (default 512). */
   bakeSize?: number;
+  /** Bake secondary physics simulation into keyframes (default true when physics bodies exist). */
+  bakePhysics?: boolean;
 }
 
 export interface SceneExport {
@@ -120,10 +123,11 @@ function sanitizeTangents(geometry: THREE.BufferGeometry): void {
 export async function buildGLB(
   root: THREE.Object3D,
   clips: THREE.AnimationClip[],
-  options: Pick<SceneExportOptions, 'bakeTextures' | 'bakeSize'> = {},
+  options: Pick<SceneExportOptions, 'bakeTextures' | 'bakeSize' | 'bakePhysics'> = {},
 ): Promise<ArrayBuffer> {
   const exporter = new GLTFExporter();
-  const bakedClips = bakeIKClips(root, clips);
+  const ikClips = bakeIKClips(root, clips);
+  const bakedClips = options.bakePhysics === false ? ikClips : bakeClips(root, ikClips);
   const baked = options.bakeTextures
     ? bakeSceneMaterials(root, {
         ...(options.bakeSize !== undefined ? { size: options.bakeSize } : {}),
@@ -167,6 +171,7 @@ export async function exportScene(
     const binary = await buildGLB(root, selected, {
       ...(options.bakeTextures !== undefined ? { bakeTextures: options.bakeTextures } : {}),
       ...(options.bakeSize !== undefined ? { bakeSize: options.bakeSize } : {}),
+      ...(options.bakePhysics !== undefined ? { bakePhysics: options.bakePhysics } : {}),
     });
     return {
       format,
