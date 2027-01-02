@@ -7,6 +7,7 @@ import * as physics from './physics';
 import * as rig from './rig';
 import { analyzeGeometry, type SelfCheckOptions, type SelfCheckReport } from './selfcheck';
 import { prepareScript } from './script';
+import type { Vec3 } from './geometry';
 
 export interface StudioContext {
   studio: Studio;
@@ -36,6 +37,12 @@ export interface MaterialInfo {
   roughness?: number;
 }
 
+export interface SceneSocketInfo {
+  name: string;
+  position: Vec3;
+  rotation: Vec3;
+}
+
 export interface SceneDescription {
   source: string;
   revision: number;
@@ -50,6 +57,7 @@ export interface SceneDescription {
   };
   objects: SceneNodeInfo[];
   materials: MaterialInfo[];
+  sockets: SceneSocketInfo[];
   clips: Array<{ name: string; duration: number; tracks: number }>;
 }
 
@@ -109,6 +117,19 @@ export class Studio {
     const object = new THREE.Group();
     if (name) object.name = name;
     return this.add(object);
+  }
+
+  /**
+   * Creates a tagged empty Object3D mount point. Position/rotation are local to
+   * the parent; describe() reports their evaluated world-space transforms.
+   */
+  socket(name: string, position: Vec3, rotation: Vec3 = [0, 0, 0], parent: THREE.Object3D = this.root): THREE.Object3D {
+    const object = new THREE.Object3D();
+    object.name = name;
+    object.position.set(position[0], position[1], position[2]);
+    object.rotation.set(rotation[0], rotation[1], rotation[2]);
+    object.userData.socket = true;
+    return this.add(object, parent);
   }
 
   /** Removes and disposes all generated content. */
@@ -171,6 +192,7 @@ export class Studio {
   }
 
   describe(): SceneDescription {
+    this.root.updateWorldMatrix(true, true);
     const stats: SceneDescription['stats'] = {
       objects: 0,
       meshes: 0,
@@ -181,11 +203,31 @@ export class Studio {
       triangles: 0,
     };
     const materials = new Map<string, MaterialInfo>();
+    const sockets: SceneSocketInfo[] = [];
+    const round = (value: number): number => {
+      const result = Math.round(value * 1e4) / 1e4;
+      return Object.is(result, -0) ? 0 : result;
+    };
+    const vec3 = (v: THREE.Vector3): Vec3 => [round(v.x), round(v.y), round(v.z)];
 
     const visit = (object: THREE.Object3D): SceneNodeInfo => {
       stats.objects++;
       const mesh = object as THREE.Mesh;
       const node: SceneNodeInfo = { name: object.name, type: nodeType(object) };
+
+      if (object.userData.socket) {
+        const worldPosition = new THREE.Vector3();
+        const worldQuaternion = new THREE.Quaternion();
+        const worldEuler = new THREE.Euler();
+        object.getWorldPosition(worldPosition);
+        object.getWorldQuaternion(worldQuaternion);
+        worldEuler.setFromQuaternion(worldQuaternion, 'XYZ');
+        sockets.push({
+          name: object.name,
+          position: vec3(worldPosition),
+          rotation: [round(worldEuler.x), round(worldEuler.y), round(worldEuler.z)],
+        });
+      }
 
       if (mesh.isMesh) {
         if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) stats.skinnedMeshes++;
@@ -223,6 +265,7 @@ export class Studio {
       stats,
       objects: this.root.children.map(visit),
       materials: [...materials.values()],
+      sockets,
       clips: this.clips.map((clip) => ({
         name: clip.name,
         duration: Number(clip.duration.toFixed(3)),

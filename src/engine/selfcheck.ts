@@ -345,6 +345,11 @@ export function analyzeGeometry(root: THREE.Object3D, options: SelfCheckOptions 
     for (let j = i + 1; j < meshes.length; j++) {
       const a = meshes[i];
       const b = meshes[j];
+      const allowsOverlap = (object: THREE.Object3D, otherName: string): boolean => {
+        const list = object.userData?.allowOverlapWith;
+        return Array.isArray(list) && list.includes(otherName);
+      };
+      if (allowsOverlap(a.object, b.name) || allowsOverlap(b.object, a.name)) continue;
       if (!boxesOverlap(a.box, b.box, 0)) continue;
       const inter = intersectionBox(a.box, b.box);
       if (!inter) continue;
