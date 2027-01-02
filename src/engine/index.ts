@@ -39,9 +39,11 @@ export {
   type IkChainSpec,
 } from './rig';
 export {
+  bakeClips,
   createSecondarySimulation,
   markBody,
   SecondarySimulation,
+  type BakePhysicsOptions,
   type PhysicsBodyOptions,
   type SecondaryPhysicsOptions,
 } from './physics';

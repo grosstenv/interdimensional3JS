@@ -173,3 +173,93 @@ export function createSecondarySimulation(
 ): SecondarySimulation {
   return new SecondarySimulation(root, options);
 }
+
+export interface BakePhysicsOptions {
+  /** Sampling rate in frames per second. Default 30. */
+  fps?: number;
+}
+
+/**
+ * Bakes the secondary physics simulation into standard keyframe tracks for
+ * export. Existing clips are left untouched; position and quaternion tracks for
+ * simulated bodies are replaced with baked keyframes sampled across each clip.
+ */
+export function bakeClips(
+  root: THREE.Object3D,
+  clips: THREE.AnimationClip[],
+  options: BakePhysicsOptions = {},
+): THREE.AnimationClip[] {
+  const simulation = createSecondarySimulation(root);
+  if (simulation.bodies.length === 0) {
+    simulation.dispose();
+    return clips;
+  }
+
+  const fps = options.fps !== undefined && Number.isFinite(options.fps) && options.fps > 0 ? options.fps : 30;
+  const dt = 1 / fps;
+  const bodies = simulation.bodies.map((body) => body.object);
+  const bodyNames = new Set(bodies.map((object) => object.name || object.uuid));
+
+  try {
+    const bakedClips: THREE.AnimationClip[] = [];
+    for (const clip of clips) {
+      simulation.reset();
+      const duration = Math.max(0, clip.duration);
+      const times: number[] = [0];
+      const steps: number[] = [];
+      if (duration > 0) {
+        const count = Math.max(1, Math.ceil(duration * fps));
+        let previous = 0;
+        for (let i = 1; i <= count; i++) {
+          const time = i === count ? duration : Math.min(i * dt, duration);
+          times.push(Number(time.toFixed(5)));
+          steps.push(time - previous);
+          previous = time;
+        }
+      }
+
+      const records = bodies.map((object) => ({
+        object,
+        positions: new Float32Array(times.length * 3),
+        quaternions: new Float32Array(times.length * 4),
+      }));
+      const sample = (index: number): void => {
+        for (const record of records) {
+          record.positions[index * 3] = record.object.position.x;
+          record.positions[index * 3 + 1] = record.object.position.y;
+          record.positions[index * 3 + 2] = record.object.position.z;
+          record.quaternions[index * 4] = record.object.quaternion.x;
+          record.quaternions[index * 4 + 1] = record.object.quaternion.y;
+          record.quaternions[index * 4 + 2] = record.object.quaternion.z;
+          record.quaternions[index * 4 + 3] = record.object.quaternion.w;
+        }
+      };
+
+      sample(0);
+      for (let i = 1; i < times.length; i++) {
+        simulation.step(steps[i - 1]);
+        sample(i);
+      }
+
+      const keptTracks = clip.tracks.filter((track) => {
+        const dot = track.name.lastIndexOf('.');
+        const nodeName = dot >= 0 ? track.name.slice(0, dot) : track.name;
+        if (!bodyNames.has(nodeName)) return true;
+        const property = dot >= 0 ? track.name.slice(dot + 1) : '';
+        return property !== 'position' && property !== 'quaternion';
+      });
+      const timeArray = new Float32Array(times);
+      for (const record of records) {
+        const nodeName = record.object.name || record.object.uuid;
+        keptTracks.push(new THREE.VectorKeyframeTrack(`${nodeName}.position`, timeArray, record.positions));
+        keptTracks.push(new THREE.QuaternionKeyframeTrack(`${nodeName}.quaternion`, timeArray, record.quaternions));
+      }
+      const baked = new THREE.AnimationClip(clip.name, clip.duration, keptTracks);
+      baked.userData = { ...clip.userData };
+      bakedClips.push(baked);
+    }
+    return bakedClips;
+  } finally {
+    simulation.dispose();
+  }
+}
