@@ -28,6 +28,7 @@
           <span class="nav-sub">Studio</span>
         </a>
         <nav class="nav-links" aria-label="Primary">
+          <a href="#whats-new">What's new</a>
           <a href="#features">Features</a>
           <a href="#examples">Examples</a>
           <a href="#quickstart">Quick start</a>
@@ -78,6 +79,90 @@
             </div>
             <figcaption>Procedural Spark robot · 17-bone rig · CSG-sculpted · Idle &amp; Wave clips</figcaption>
           </figure>
+        </div>
+      </section>
+
+      <section id="whats-new" class="section" aria-labelledby="whats-new-title">
+        <div class="section-head">
+          <p class="section-kicker">New in Phases 1–3</p>
+          <h2 id="whats-new-title">Bake physics, steer IK, mount sockets, tune self-checks.</h2>
+          <p class="section-lede">
+            The latest engine upgrades bring deterministic physics clip baking, constrained CCD IK,
+            world-space socket reporting, and named overlap exemptions to the builder API and CLI.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card" data-new-feature="physics">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+            </span>
+            <h3>Physics Clip Baking via <code>physics.bakeClips</code></h3>
+            <p>
+              Tag loose props with <code>physics.markBody</code>, preview gravity, springs, wind,
+              and ground collision, then bake secondary motion into standard position/quaternion
+              tracks with <code>physics.bakeClips(root, clips, { fps })</code> (default 30 fps).
+              <code>export glb --bake-physics</code> runs it automatically.
+            </p>
+            <ul class="feature-tags">
+              <li>Secondary motion</li>
+              <li>FPS option</li>
+              <li>GLB export</li>
+            </ul>
+          </article>
+
+          <article class="feature-card" data-new-feature="ik">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="10" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="5.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m7.8 16.3 2.8-4.5M13.8 8.5l2.8-2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 15.5v5M15.5 18h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".65"/></svg>
+            </span>
+            <h3>CCD IK <code>poleTarget</code> &amp; Joint <code>constraints</code></h3>
+            <p>
+              Control the bend plane with an animatable <code>poleTarget</code> and clamp
+              degree-based local joint angles through per-bone <code>constraints</code>. Both are
+              configured on <code>rig.addIKChain</code>, with pole tracks from
+              <code>anim.ikPoleTrack</code> and GLB baking into standard quaternion tracks.
+            </p>
+            <ul class="feature-tags">
+              <li>Pole target</li>
+              <li>Joint angle limits</li>
+              <li>GLB keyframe baking</li>
+            </ul>
+          </article>
+
+          <article class="feature-card" data-new-feature="sockets">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </span>
+            <h3>World-Space Mount Points with <code>studio.socket</code></h3>
+            <p>
+              Add empty mount points using <code>studio.socket(name, position, rotation?, parent?)</code>.
+              Each socket is tagged and reported with its evaluated world-space position (metres) and
+              rotation (radians) in <code>scene.sockets</code> from <code>describe()</code> and
+              <code>agent inspect</code>.
+            </p>
+            <ul class="feature-tags">
+              <li>World-space inspect</li>
+              <li>Parent transforms</li>
+              <li>Scene sockets</li>
+            </ul>
+          </article>
+
+          <article class="feature-card" data-new-feature="self-check">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" opacity=".7"/></svg>
+            </span>
+            <h3>Self-Check Overlap Exemptions</h3>
+            <p>
+              Keep intentional assemblies quiet by setting
+              <code>mesh.userData.allowOverlapWith = ['OtherMeshName']</code> on either mesh.
+              Names match the reported mesh labels, so exempted pairs no longer raise
+              <code>mesh-overlap</code> warnings while real collisions and other diagnostics still do.
+            </p>
+            <ul class="feature-tags">
+              <li>Named exemptions</li>
+              <li>Cleaner self-checks</li>
+            </ul>
+          </article>
         </div>
       </section>
 
@@ -193,12 +278,14 @@
             <p>
               Catch floating parts, excessive mesh overlaps, and off-balance centers of mass before
               export. Run checks from the Inspector badge, <code>agent inspect --self-check</code>,
-              or the MCP <code>inspect</code> tool.
+              or the MCP <code>inspect</code> tool. Exempt intentional assembly overlaps via
+              <code>mesh.userData.allowOverlapWith</code>.
             </p>
             <ul class="feature-tags">
               <li>Floating parts</li>
               <li>Overlap detection</li>
               <li>Balance / COM</li>
+              <li>Overlap exemptions</li>
             </ul>
           </article>
 
@@ -206,16 +293,18 @@
             <span class="feature-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><circle cx="5.5" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="11.5" cy="10.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18.5" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m7.2 16.4 2.8-4M13.4 9.1l3.2-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M17 17.5c1.5 0 2.5 1 2.5 2.2M4 5.5c1.2 0 2.2.8 2.5 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".65"/></svg>
             </span>
-            <h3>CCD Inverse Kinematics &amp; Physics Preview</h3>
+            <h3>CCD Inverse Kinematics &amp; Physics Baking</h3>
             <p>
-              Drive bone chains with animatable IK targets and transform gizmos, bake them into
-              standard GLB quaternion tracks, and preview secondary motion with gravity, springs,
-              wind, and ground collision.
+              Drive bone chains with animatable IK targets, <code>poleTarget</code> bend-plane
+              control, and joint angle <code>constraints</code>, then bake them into standard GLB
+              quaternion tracks. Preview secondary motion, and bake it into clips with
+              <code>physics.bakeClips</code>.
             </p>
             <ul class="feature-tags">
               <li>IK target gizmos</li>
+              <li>Pole target &amp; constraints</li>
+              <li>physics.bakeClips</li>
               <li>GLB keyframe baking</li>
-              <li>Physics preview</li>
             </ul>
           </article>
 
@@ -503,6 +592,7 @@
         <span class="footer-brand">interdimensional<span>3JS</span></span>
         <p>Procedural 3D modeling, rigging, and animation in the browser. Licensed under AGPL-3.0.</p>
         <div class="footer-links">
+          <a href="#whats-new">What's new</a>
           <a href="#features">Features</a>
           <a href="#examples">Examples</a>
           <a href="#quickstart">Quick start</a>

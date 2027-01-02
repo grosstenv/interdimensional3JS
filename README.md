@@ -14,8 +14,10 @@ interdimensional3JS is a browser-native, AI-friendly 3D modeling, rigging, and a
 - **Script-first modeling:** in-browser TypeScript transpilation with a CodeMirror editor. Compile errors leave the current scene untouched; runtime errors roll back to the last good build.
 - **Procedural & organic sculpting toolkit:** transformed primitives, multi-brush vertex sculpting (`geo.sculpt` with clay/inflate/flatten/pinch/smooth/crease & symmetry), mesh modifiers (`geo.deform`: bend, twist, taper, wave), deterministic surface noise (`geo.noise`), `geo.lathe`, `geo.tube` with radial tapering, `geo.extrude`, `geo.subdivide`, smoothed normals, `geo.autoUV` box/cylindrical UV reprojection for sculpted and CSG meshes, CSG union/subtract/intersect, PBR material presets, and exportable lights.
 - **Materials & shaders:** DOM-free procedural DataTexture generators (wood grain, brushed/weathered metal, Perlin/simplex noise, grid/checker) with automatic normal and roughness maps, 12 committed ambientCG CC0 1K PBR presets (`metal`, `wood`, `stone`, `fabric`, `brick`, `ground`, `concrete`, `marble`, `leather`, `tiles`, `painted_metal`, `roof`) via `mat.pbrFromCC0(...)`, and custom GLSL materials (`mat.customShader`).
-- **Rigging and animation:** named bone hierarchies, automatic proximity skinning (or rigid bone binding), quaternion/position/scale keyframes, looping clips, CCD inverse kinematics with animatable target gizmos baked into GLB, optional secondary-motion physics preview, and a timeline with transport, scrubbing, speed, and loop controls.
-- **Geometric self-check:** automated floating-part, overlap, and balance diagnostics exposed in the Inspector, `agent inspect --self-check`, and the MCP `inspect` tool.
+- **Rigging and animation:** named bone hierarchies, automatic proximity skinning (or rigid bone binding), quaternion/position/scale keyframes, looping clips, CCD inverse kinematics with animatable target gizmos and `poleTarget` bend-plane control plus per-bone degree-based joint `constraints`, and a timeline with transport, scrubbing, speed, and loop controls.
+- **Physics clip baking:** tag secondary-motion bodies with `physics.markBody(...)`, preview gravity/spring/wind/ground collisions in the timeline, then bake them into standard position/quaternion keyframe tracks with `physics.bakeClips(root, clips, { fps })` (default 30 fps) — or let `export glb --bake-physics` do it automatically.
+- **Spatial sockets:** create tagged mount points with `studio.socket(name, position, rotation?, parent?)`. `describe()` and `agent inspect` report each socket's evaluated world-space `position` and `rotation` in `scene.sockets`.
+- **Geometric self-check:** automated floating-part, overlap, and balance diagnostics exposed in the Inspector, `agent inspect --self-check`, and the MCP `inspect` tool. Exempt intentional assembly overlaps by name with `mesh.userData.allowOverlapWith = ['OtherMeshName']`.
 - **Scene panels:** hierarchy tree, inspector for transforms, materials, and lights, and an animation timeline.
 - **Exports:** binary glTF (`.glb` with skeleton and selected clips), Wavefront OBJ (static pose), and standalone Three.js TypeScript (`createModel()`), downloadable from the topbar.
 - **Example templates:** topbar **Template** selector with seven categorized examples (flagship Arcane Orrery, low-poly IK knight, hydraulic IK arm, sci-fi rover, modular clock tower, sci-fi crate, stylized tree) plus the built-in Spark robot demo.
@@ -49,6 +51,33 @@ studio.mesh(barrel, mat.proceduralWood(), 'Barrel');
 ```
 
 Options: `mode: 'box' | 'cylindrical'` (default `'box'`), `scale: number | [u, v]` (default `1`), and `padding: 0..0.49` (default `0`). Indexed and non-indexed geometries are both supported.
+
+### Physics baking, IK constraints, sockets, and self-check exemptions
+
+```ts
+// Bake marked secondary-motion bodies into standard position/quaternion tracks.
+studio.clips = physics.bakeClips(studio.root, studio.clips, { fps: 30 });
+
+// CCD IK: steer the bend plane and clamp local joint angles (degrees).
+const chain = rig.addIKChain(rig, {
+  name: 'reach',
+  bones: ['upper', 'lower', 'hand'],
+  target: [0.8, 1.0, 0.4],
+  poleTarget: [0, 1.5, 0.8],
+  constraints: { upper: { min: [-45, -45, -90], max: [45, 45, 90] } },
+});
+studio.clips.push(anim.clip('Reach', 1.5, [
+  anim.ikTargetTrack(chain.targetName, [[0, [0.8, 1.0, 0.4]]]),
+  anim.ikPoleTrack(chain.poleTargetName, [[0, [0, 1.5, 0.8]]]),
+]));
+
+// World-space mount point (optional parent): local transform, reported in scene.sockets.
+const nozzle = studio.socket('Nozzle', [0.8, 0.8, 0], [0, 0, 0]);
+
+// Intentional assembly overlap: either mesh can exempt the other by reported name.
+const arm = studio.mesh(geo.capsule(0.1, 1.2), mat.plastic(), 'Arm');
+arm.userData.allowOverlapWith = ['Base'];
+```
 
 ### Agent CLI in brief
 

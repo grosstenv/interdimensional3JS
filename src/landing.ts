@@ -73,6 +73,26 @@ if (typeof STUDIO_MOBILE_QUERY.addEventListener === 'function') {
   STUDIO_MOBILE_QUERY.addEventListener('change', syncStudioForDevice);
 }
 
+const NEW_FEATURE_LABELS: Record<string, string> = {
+  physics: 'physics.bakeClips clip baking',
+  ik: 'CCD IK poleTarget + joint constraints',
+  sockets: 'studio.socket world-space mount points',
+  'self-check': 'userData.allowOverlapWith overlap exceptions',
+};
+
+for (const card of document.querySelectorAll<HTMLElement>('[data-new-feature]')) {
+  const label = NEW_FEATURE_LABELS[card.dataset.newFeature ?? ''];
+  if (!label) continue;
+  const tags = card.querySelector<HTMLUListElement>('.feature-tags');
+  if (!tags) continue;
+  const badge = document.createElement('li');
+  badge.textContent = 'New';
+  badge.title = label;
+  badge.setAttribute('aria-label', `New feature: ${label}`);
+  badge.style.fontWeight = '700';
+  tags.prepend(badge);
+}
+
 const resetTimers = new WeakMap<HTMLButtonElement, number>();
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-target]')) {
