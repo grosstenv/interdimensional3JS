@@ -210,6 +210,26 @@ export interface IkChainSpec {
    * bends in a stable plane instead of rolling inward.
    */
   pole?: Vec3;
+  /**
+   * Optional initial position of an animatable pole target object in rig rest
+   * space. Creates a hidden pole target sibling of `rig.root` that can be
+   * animated with `anim.ikPoleTrack`.
+   */
+  poleTarget?: Vec3;
+  /** Optional explicit pole target object name (default `ikPoleTarget_<name>`). */
+  poleTargetName?: string;
+  /**
+   * Optional per-bone Euler XYZ angle limits in degrees. Missing min/max axes
+   * default to -180/180 degrees.
+   */
+  constraints?: Record<string, { min?: Vec3; max?: Vec3 }>;
+}
+
+export interface IkEulerConstraint {
+  /** Minimum local Euler XYZ angles in radians. */
+  min: THREE.Vector3;
+  /** Maximum local Euler XYZ angles in radians. */
+  max: THREE.Vector3;
 }
 
 export interface IkChain {
@@ -218,11 +238,16 @@ export interface IkChain {
   /** Hidden target Object3D (sibling of rig.root, in rig rest space), animated by `anim.ikTargetTrack`. */
   target: THREE.Object3D;
   targetName: string;
+  /** Hidden pole target Object3D, animated by `anim.ikPoleTrack`, when configured. */
+  poleTarget?: THREE.Object3D;
+  poleTargetName?: string;
   tailLocal: THREE.Vector3;
   iterations: number;
   tolerance: number;
-  /** Optional pole point in rig rest space. */
+  /** Optional static pole point in rig rest space. */
   pole?: THREE.Vector3;
+  /** Per-bone local Euler XYZ angle constraints in radians. */
+  constraints: Map<string, IkEulerConstraint>;
   restQuaternions: Map<THREE.Bone, THREE.Quaternion>;
 }
 
@@ -277,10 +302,40 @@ export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
   if (chains.some((chain) => chain.name === spec.name)) {
     throw new Error(`IK chain "${spec.name}" already exists on this rig.`);
   }
+  const constraints = new Map<string, IkEulerConstraint>();
+  for (const [boneName, limit] of Object.entries(spec.constraints ?? {})) {
+    if (!bones.some((bone) => bone.name === boneName)) {
+      throw new Error(`IK chain "${spec.name}" constraint references bone "${boneName}" outside the chain.`);
+    }
+    const toRad = (value: Vec3 | undefined, index: number, fallback: number): number =>
+      THREE.MathUtils.degToRad(value?.[index] ?? fallback);
+    const min = new THREE.Vector3(
+      toRad(limit.min, 0, -180),
+      toRad(limit.min, 1, -180),
+      toRad(limit.min, 2, -180),
+    );
+    const max = new THREE.Vector3(
+      toRad(limit.max, 0, 180),
+      toRad(limit.max, 1, 180),
+      toRad(limit.max, 2, 180),
+    );
+    if (min.x > max.x || min.y > max.y || min.z > max.z) {
+      throw new Error(`IK chain "${spec.name}" has invalid angle limits for bone "${boneName}".`);
+    }
+    constraints.set(boneName, { min, max });
+  }
   const targetName = spec.targetName?.trim() || `ikTarget_${spec.name}`;
+  const hasPoleTarget = spec.poleTarget !== undefined || spec.poleTargetName !== undefined;
+  const poleTargetName = hasPoleTarget ? spec.poleTargetName?.trim() || `ikPoleTarget_${spec.name}` : undefined;
   const targetParent = rig.root.parent ?? rig.root;
   if (targetParent.getObjectByName(targetName)) {
     throw new Error(`IK target name "${targetName}" is already used in the rig.`);
+  }
+  if (poleTargetName && poleTargetName === targetName) {
+    throw new Error(`IK pole target name "${poleTargetName}" must differ from target name "${targetName}".`);
+  }
+  if (poleTargetName && targetParent.getObjectByName(poleTargetName)) {
+    throw new Error(`IK pole target name "${poleTargetName}" is already used in the rig.`);
   }
   const target = new THREE.Object3D();
   target.name = targetName;
@@ -288,6 +343,17 @@ export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
   target.visible = false;
   target.userData.ikTarget = spec.name;
   targetParent.add(target);
+
+  let poleTarget: THREE.Object3D | undefined;
+  if (poleTargetName) {
+    poleTarget = new THREE.Object3D();
+    poleTarget.name = poleTargetName;
+    const poleInitial = spec.poleTarget ?? spec.pole;
+    if (poleInitial) poleTarget.position.fromArray(poleInitial);
+    poleTarget.visible = false;
+    poleTarget.userData.ikPoleTarget = spec.name;
+    targetParent.add(poleTarget);
+  }
 
   rig.root.updateMatrixWorld(true);
   const restQuaternions = new Map<THREE.Bone, THREE.Quaternion>();
@@ -299,10 +365,13 @@ export function addIKChain(rig: Rig, spec: IkChainSpec): IkChain {
     bones,
     target,
     targetName,
+    poleTarget,
+    poleTargetName,
     tailLocal,
     iterations: Math.max(1, Math.floor(spec.iterations ?? 24)),
     tolerance: Math.max(1e-4, spec.tolerance ?? 0.005),
     pole: spec.pole ? new THREE.Vector3().fromArray(spec.pole) : undefined,
+    constraints,
     restQuaternions,
   };
   chains.push(chain);
@@ -331,6 +400,38 @@ const _segDir = new THREE.Vector3();
 const _zeroDir = new THREE.Vector3();
 const _zeroWorldQ = new THREE.Quaternion();
 const _desiredWorldQ = new THREE.Quaternion();
+const _limitEuler = new THREE.Euler();
+
+function hasPole(chain: IkChain): boolean {
+  return Boolean(chain.poleTarget || chain.pole);
+}
+
+function resolvePoleWorld(chain: IkChain, out: THREE.Vector3): boolean {
+  if (chain.poleTarget) {
+    chain.poleTarget.updateWorldMatrix(true, false);
+    chain.poleTarget.getWorldPosition(out);
+    return true;
+  }
+  if (chain.pole) {
+    out.copy(chain.pole);
+    if (chain.target.parent) chain.target.parent.localToWorld(out);
+    return true;
+  }
+  return false;
+}
+
+function clampBoneToConstraints(chain: IkChain, bone: THREE.Bone): void {
+  const limit = chain.constraints.get(bone.name);
+  if (!limit) return;
+  _limitEuler.setFromQuaternion(bone.quaternion, 'XYZ');
+  const x = THREE.MathUtils.clamp(_limitEuler.x, limit.min.x, limit.max.x);
+  const y = THREE.MathUtils.clamp(_limitEuler.y, limit.min.y, limit.max.y);
+  const z = THREE.MathUtils.clamp(_limitEuler.z, limit.min.z, limit.max.z);
+  if (x !== _limitEuler.x || y !== _limitEuler.y || z !== _limitEuler.z) {
+    _limitEuler.set(x, y, z, 'XYZ');
+    bone.quaternion.setFromEuler(_limitEuler);
+  }
+}
 
 /**
  * Analytic two-bone solve with a pole vector. Places the middle joint in the
@@ -354,8 +455,7 @@ function solveTwoBonePole(chain: IkChain): number {
   const maxReach = l1 + l2 - 1e-4;
   const reach = THREE.MathUtils.clamp(dist, minReach, maxReach);
 
-  _poleWorld.copy(chain.pole!);
-  if (chain.target.parent) chain.target.parent.localToWorld(_poleWorld);
+  resolvePoleWorld(chain, _poleWorld);
   _bendTarget.subVectors(_poleWorld, _joint);
   _bendTarget.addScaledVector(_axis, -_bendTarget.dot(_axis));
   if (_bendTarget.lengthSq() < 1e-10) {
@@ -386,9 +486,11 @@ function solveTwoBonePole(chain: IkChain): number {
   _desiredWorldQ.copy(_deltaWorld).multiply(_zeroWorldQ);
   _inverseParent.copy(_parentWorld).invert();
   rootBone.quaternion.copy(_inverseParent).multiply(_desiredWorldQ).normalize();
+  clampBoneToConstraints(chain, rootBone);
   rootBone.updateMatrixWorld(true);
 
   // Orient the lower bone from the posed upper bone toward the ankle/end.
+  midBone.getWorldPosition(_midJoint);
   rootBone.getWorldQuaternion(_parentWorld);
   const lowerRest = chain.restQuaternions.get(midBone) ?? midBone.quaternion;
   _zeroWorldQ.copy(_parentWorld).multiply(lowerRest);
@@ -398,6 +500,7 @@ function solveTwoBonePole(chain: IkChain): number {
   _desiredWorldQ.copy(_deltaWorld).multiply(_zeroWorldQ);
   _inverseParent.copy(_parentWorld).invert();
   midBone.quaternion.copy(_inverseParent).multiply(_desiredWorldQ).normalize();
+  clampBoneToConstraints(chain, midBone);
   midBone.updateMatrixWorld(true);
 
   last.localToWorld(_effector.copy(chain.tailLocal));
@@ -409,10 +512,11 @@ export function solveIKChain(chain: IkChain, iterations = chain.iterations): num
   const last = chain.bones[chain.bones.length - 1];
   let rigRoot: THREE.Object3D = chain.bones[0];
   while (rigRoot.parent && (rigRoot.parent as THREE.Bone).isBone) rigRoot = rigRoot.parent;
-  if (rigRoot.parent && chain.target.parent === rigRoot) {
+  if (rigRoot.parent) {
     // Chain registered before the rig root was added to a scene: move the
-    // target up to share the rig root's parent space.
-    rigRoot.parent.add(chain.target);
+    // target and pole target up to share the rig root's parent space.
+    if (chain.target.parent === rigRoot) rigRoot.parent.add(chain.target);
+    if (chain.poleTarget && chain.poleTarget.parent === rigRoot) rigRoot.parent.add(chain.poleTarget);
   }
   let root: THREE.Object3D = last;
   while (root.parent) root = root.parent;
@@ -420,7 +524,7 @@ export function solveIKChain(chain: IkChain, iterations = chain.iterations): num
   chain.target.updateWorldMatrix(true, false);
   chain.target.getWorldPosition(_target);
 
-  if (chain.pole && chain.bones.length === 2) {
+  if (hasPole(chain) && chain.bones.length === 2) {
     return solveTwoBonePole(chain);
   }
 
@@ -447,22 +551,21 @@ export function solveIKChain(chain: IkChain, iterations = chain.iterations): num
         _localDelta.copy(_deltaWorld);
       }
       bone.quaternion.premultiply(_localDelta).normalize();
+      clampBoneToConstraints(chain, bone);
       bone.updateMatrixWorld(true);
     }
     root.updateMatrixWorld(true);
     last.localToWorld(_effector.copy(chain.tailLocal));
 
-    if (chain.pole && chain.bones.length >= 2) {
+    if (hasPole(chain) && chain.bones.length >= 2) {
       const rootBone = chain.bones[0];
       const midBone = chain.bones[1];
       rootBone.getWorldPosition(_joint);
       midBone.getWorldPosition(_midJoint);
       _axis.subVectors(_effector, _joint);
       const axisLen = _axis.length();
-      if (axisLen > 1e-7) {
+      if (axisLen > 1e-7 && resolvePoleWorld(chain, _poleWorld)) {
         _axis.divideScalar(axisLen);
-        _poleWorld.copy(chain.pole);
-        if (chain.target.parent) chain.target.parent.localToWorld(_poleWorld);
 
         // Project the current middle joint and the pole point onto the plane
         // perpendicular to the root->effector axis.
@@ -484,6 +587,7 @@ export function solveIKChain(chain: IkChain, iterations = chain.iterations): num
             _localDelta.copy(_bendDelta);
           }
           rootBone.quaternion.premultiply(_localDelta).normalize();
+          clampBoneToConstraints(chain, rootBone);
           rootBone.updateMatrixWorld(true);
           root.updateMatrixWorld(true);
           last.localToWorld(_effector.copy(chain.tailLocal));
@@ -493,6 +597,12 @@ export function solveIKChain(chain: IkChain, iterations = chain.iterations): num
 
     error = _effector.distanceTo(_target);
     if (error <= chain.tolerance) break;
+  }
+  if (chain.constraints.size > 0) {
+    for (const bone of chain.bones) clampBoneToConstraints(chain, bone);
+    root.updateMatrixWorld(true);
+    last.localToWorld(_effector.copy(chain.tailLocal));
+    error = _effector.distanceTo(_target);
   }
   return error;
 }
