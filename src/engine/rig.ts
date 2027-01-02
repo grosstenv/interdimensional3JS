@@ -663,6 +663,9 @@ export function bakeIKClips(root: THREE.Object3D, clips: THREE.AnimationClip[]):
   const chains = collectIKChains(root);
   if (chains.length === 0) return clips;
   const targetNames = new Set(chains.map((chain) => chain.targetName));
+  for (const chain of chains) {
+    if (chain.poleTargetName) targetNames.add(chain.poleTargetName);
+  }
   const chainBoneNames = new Set(chains.flatMap((chain) => chain.bones.map((bone) => bone.name)));
   const rootObject: THREE.Object3D = (() => {
     let current: THREE.Object3D = root;

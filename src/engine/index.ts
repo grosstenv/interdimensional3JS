@@ -1,4 +1,5 @@
 export * as anim from './animation';
+export { ikPoleTrack } from './animation';
 export {
   bakeMaterial,
   bakeMaterialToStandard,

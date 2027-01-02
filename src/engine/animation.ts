@@ -57,6 +57,11 @@ export function ikTargetTrack(target: string, keys: Key[]): THREE.VectorKeyframe
   return positionTrack(target, keys);
 }
 
+/** Animates a rig.addIKChain pole target object in local space. Track path: `${poleTargetName}.position`. */
+export function ikPoleTrack(poleTargetName: string, keys: Key[]): THREE.VectorKeyframeTrack {
+  return positionTrack(poleTargetName, keys);
+}
+
 /** Local-space scale keyframes. Track path: `${target}.scale`. */
 export function scaleTrack(target: string, keys: Key[]): THREE.VectorKeyframeTrack {
   const list = sorted(keys);
