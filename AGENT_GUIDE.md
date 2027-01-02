@@ -22,6 +22,7 @@ npm run --silent agent -- reset
 
 - `shot`: `--view`/`--views perspective,front,side,top`; `--width`/`--height` default 1024x768; `--clip`, `--time`, `--pause` freeze a deterministic pose; `--no-clean` shows grid/helpers/skeleton/gizmo (clean by default); `--focus <objectOrBoneName>` frames a named mesh, group, or bone tightly (e.g. `--focus Head`), and `--zoom <multiplier>` scales framing (default 1; `--zoom 1.5` is 1.5x closer, works with or without `--focus`). Multi-view `--out file.png` writes `file-perspective.png`, `file-front.png`, ...; default output is `shots/<view>.png`.
 - `export`: `glb` carries skeleton and clips; `ts` is a standalone `createModel()` module; `obj` is static and ignores `--clip`. `--filename` overrides the embedded name; default output is the suggested filename in the current directory. For `glb`, `--bake-textures` bakes procedural `DataTexture` materials and `mat.customShader` materials into UV-space PBR `albedo`, `roughness`/`metalness`, and `normal` maps on standard `MeshStandardMaterial` instances before export; `--bake-size <px>` sets the square texture resolution (default `512`, allowed `16`-`4096`). Both flags are `glb`-only, and passing `--bake-size` implies `--bake-textures`.
+- `inspect` returns `scene.sockets` with each mount point's world-space `position` (metres) and `rotation` (radians), plus optional `selfCheck` diagnostics.
 - The CLI drives a connected interactive browser tab when present (shared scene state). Otherwise it starts the dev server if needed and runs a fresh headless Chromium per command: state is isolated, so pass `--script` for build-then-shot/export/inspect, or keep the dev server open in a browser. `--url` or `STUDIO_URL` targets another dev server. Exit code is non-zero on failed builds or commands. Use `--silent` when piping `inspect --json`.
 
 ## Built-in templates
@@ -81,6 +82,9 @@ Example: `curl -s http://127.0.0.1:5173/__agent/command -H 'Content-Type: applic
 // Builder: export default async function ({ studio, THREE, geo, mat, csg, rig, anim, physics }: StudioContext) { ... }
 // studio: DOM-free asset workspace. root is exported; clips is AnimationClip[].
 studio.add(object, parent?); studio.mesh(geometry, material, name?); studio.group(name?);
+// Tags an empty THREE.Object3D mount point (userData.socket = true); position/rotation are local to parent.
+// describe()/inspect report each socket's evaluated world-space position and rotation (radians) in scene.sockets.
+studio.socket(name, position, rotation?, parent?): THREE.Object3D;
 studio.clear(); studio.describe(); studio.context; studio.root: THREE.Group; studio.clips: THREE.AnimationClip[];
 
 // geo: metres and radians. Vec3 = [x, y, z].
@@ -134,11 +138,19 @@ rig.skinned(geometry, material, rig, options?): THREE.SkinnedMesh; // geometry m
 anim.rotationTrack(target, keys, order?): THREE.QuaternionKeyframeTrack;
 anim.positionTrack(target, keys): THREE.VectorKeyframeTrack; anim.scaleTrack(target, keys): THREE.VectorKeyframeTrack;
 anim.ikTargetTrack(targetName, keys): THREE.VectorKeyframeTrack; // position track for a rig.addIKChain target
+anim.ikPoleTrack(poleTargetName, keys): THREE.VectorKeyframeTrack; // position track for chain.poleTargetName
 anim.clip(name, durationSeconds, tracks, loop? = true): THREE.AnimationClip; // loop hint in clip.userData.loop
 
-// IK: register a CCD chain on a rig; target coordinates are rig.root-local.
-// addIKChain creates a hidden target named `ikTarget_<name>` (or targetName) under rig.root.
-const chain = rig.addIKChain(rig, { name, bones: ['upper', 'lower', 'hand'], target?: [x,y,z], targetName?, iterations?, tolerance? });
+// IK: register a CCD chain on a rig; target and pole coordinates are rig.root-local.
+// addIKChain creates hidden `ikTarget_<name>` (or targetName) and `ikPoleTarget_<name>` objects under rig.root.
+// poleTarget orients the bend plane; constraints maps bone names to degree-based local Euler limits.
+// Chain option shape: { name, bones: ['upper', 'lower', 'hand'], target?: [x,y,z], targetName?, iterations?, tolerance?,
+//   poleTarget?: [x,y,z], constraints?: { [boneName]: { min?: [x,y,z], max?: [x,y,z] } } }
+const chain = rig.addIKChain(rig, {
+  name, bones: ['upper', 'lower', 'hand'], target: [0.8, 1.0, 0.4],
+  poleTarget: [0, 1.5, 0.8],
+  constraints: { upper: { min: [-45, -45, -90], max: [45, 45, 90] } },
+});
 rig.applyIK(root, reset?); rig.resetIKChains(root); rig.solveIKChain(chain); rig.collectIKChains(root);
 // GLB export bakes IK automatically into standard bone quaternion tracks (rig.bakeIKClips(root, clips)).
 // UI applies IK each timeline frame and shows a transformable IK marker/gizmo + target chips.
@@ -147,6 +159,9 @@ rig.applyIK(root, reset?); rig.resetIKChains(root); rig.solveIKChain(chain); rig
 physics.markBody(object, { gravityScale?, stiffness?, damping?, bounce?, windScale?, mass? });
 const sim = physics.createSecondarySimulation(root, { gravity?, groundY?, wind?, stiffness?, damping?, autoRegister? });
 sim.step(deltaSeconds); sim.reset(); sim.dispose(); // preview-only; Timeline has a Physics Preview toggle.
+// Bake marked bodies into position/quaternion keyframe tracks (default fps 30; replaces existing body tracks).
+// Returns the original clips unchanged when no bodies are marked. `export glb --bake-physics` does this automatically.
+physics.bakeClips(root, clips, { fps? }?): THREE.AnimationClip[];
 
 // exports (src/engine): buildGLB(root, clips, { bakeTextures?, bakeSize? }), buildOBJ(root), generateModelCode(root, clips)
 exportScene(root, clips, format: 'glb' | 'obj' | 'ts', { clip?, filename?, bakeTextures?, bakeSize? }): Promise<SceneExport>;
@@ -211,6 +226,8 @@ The CLI prints diagnostics and exits non-zero when the report has errors; `--jso
 
 Issue codes: `floating-part` (error), `mesh-overlap` (warning), `off-balance` (warning), `no-ground-support` (warning), `empty-scene` (error). `ok` is true when there are zero errors. Options: `{ groundY? = 0, contactTolerance? = 0.02, overlapThreshold? = 0.35, minOverlapTriangles? = 8, balanceMargin? = 0.02 }`.
 
+To intentionally exempt a mesh pair from `mesh-overlap` warnings, set `mesh.userData.allowOverlapWith = ['OtherMeshName']` on either mesh; names match the reported mesh labels (`object.name` or fallback `Type_index`).
+
 ## IK + physics quick example
 
 ```ts
@@ -225,13 +242,26 @@ export default async function ({ studio, geo, mat, rig, anim, physics }: StudioC
   base.name = 'Base'; studio.add(base);
   const arm = rig.skinned(geo.capsule(0.1, 1.2, { position: [0.8, 1.1, 0], rotation: [0, 0, Math.PI / 2] }), mat.plastic(0xff7a2e), rigged, { filter: (b) => b === 'upper' || b === 'lower' });
   arm.name = 'Arm'; studio.add(arm);
-  const chain = rig.addIKChain(rigged, { name: 'reach', bones: ['upper', 'lower'], target: [0.8, 1.0, 0.4] });
+  // Sockets: local mount transform, reported in world space via inspect/describe.
+  studio.socket('Nozzle', [0.8, 0.8, 0], [0, 0, 0], base);
+  // Intentional assembly overlap: either mesh can exempt the other by name.
+  arm.userData.allowOverlapWith = ['Base'];
+  const chain = rig.addIKChain(rigged, {
+    name: 'reach',
+    bones: ['upper', 'lower'],
+    target: [0.8, 1.0, 0.4],
+    poleTarget: [0, 1.5, 0.8],
+    constraints: { upper: { min: [-45, -45, -90], max: [45, 45, 90] } },
+  });
   studio.clips.push(anim.clip('Reach', 1.5, [
     anim.ikTargetTrack(chain.targetName, [[0, [0.8, 1.0, 0.4]], [0.75, [0.2, 1.7, 0.6]], [1.5, [0.8, 1.0, 0.4]]]),
+    anim.ikPoleTrack(chain.poleTargetName, [[0, [0, 1.5, 0.8]], [1.5, [0, 1.5, 0.8]]]),
   ]));
   // Optional: tag a loose prop for secondary motion / gravity preview.
   const loose = studio.mesh(geo.box(0.25, 0.25, 0.25, { position: [1.4, 1.5, 0] }), mat.plastic(), 'LooseProp');
   physics.markBody(loose, { stiffness: 25, damping: 4 });
+  // Bake secondary physics into the clips (or let `export glb --bake-physics` do it automatically).
+  studio.clips = physics.bakeClips(studio.root, studio.clips, { fps: 30 });
 }
 ```
 
