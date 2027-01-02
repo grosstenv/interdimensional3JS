@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { applyIK, SecondarySimulation } from '../engine';
+import { applyIK, bakeClips, SecondarySimulation } from '../engine';
 import { UI } from './strings';
 
 export interface TimelinePanelOptions {
   /** Called when the user clicks an IK target chip in the timeline header. */
   onSelectIKTarget?: (object: THREE.Object3D) => void;
+  /** Called after the physics simulation is baked into the timeline clips. */
+  onBakePhysics?: (clips: THREE.AnimationClip[]) => void;
 }
 
 const ICON_PLAY =
@@ -30,6 +32,7 @@ export class TimelinePanel {
   private readonly totalTime: HTMLElement;
   private readonly trackCount: HTMLElement;
   private readonly physicsToggle: HTMLButtonElement;
+  private readonly bakePhysicsButton: HTMLButtonElement;
   private readonly ikRow: HTMLElement;
   private readonly ikList: HTMLElement;
 
@@ -84,6 +87,7 @@ export class TimelinePanel {
               <span>${UI.timeline.options.loop}</span>
             </label>
             <button class="physics-toggle" type="button" aria-pressed="false" title="${UI.timeline.physics.title}">${UI.timeline.physics.label}</button>
+            <button class="physics-toggle bake-physics" type="button" title="Bake the physical simulation into keyframe tracks">Bake Physics</button>
             <span class="track-count"></span>
           </div>
           <div class="ik-target-row" hidden>
@@ -110,10 +114,12 @@ export class TimelinePanel {
     this.totalTime = container.querySelector('.time-total') as HTMLElement;
     this.trackCount = container.querySelector('.track-count') as HTMLElement;
     this.physicsToggle = container.querySelector('.physics-toggle') as HTMLButtonElement;
+    this.bakePhysicsButton = container.querySelector('.bake-physics') as HTMLButtonElement;
     this.ikRow = container.querySelector('.ik-target-row') as HTMLElement;
     this.ikList = container.querySelector('.ik-target-list') as HTMLElement;
 
     this.physicsToggle.addEventListener('click', () => this.setPhysicsEnabled(!this.physicsEnabled));
+    this.bakePhysicsButton.addEventListener('click', () => this.bakePhysics());
     this.playButton.addEventListener('click', () => this.togglePlay());
     this.rewindButton.addEventListener('click', () => this.rewind());
     this.clipSelect.addEventListener('change', () => {
@@ -203,6 +209,21 @@ export class TimelinePanel {
 
   getPhysicsEnabled(): boolean {
     return this.physicsEnabled;
+  }
+
+  /** Bakes the secondary physics simulation into the attached clips in place. */
+  bakePhysics(options: { fps?: number } = {}): boolean {
+    if (!this.objectRoot || this.clips.length === 0) return false;
+    this.setPhysicsEnabled(false);
+    this.playing = false;
+    const activeName = this.activeClip?.name ?? null;
+    const baked = bakeClips(this.objectRoot, this.clips, options);
+    this.clips.splice(0, this.clips.length, ...baked);
+    this.attach(this.objectRoot, this.clips);
+    if (activeName) this.playClip(activeName);
+    this.pause();
+    this.options.onBakePhysics?.(baked);
+    return true;
   }
 
   togglePlay(): void {

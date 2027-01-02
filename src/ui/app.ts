@@ -200,6 +200,10 @@ export class StudioApp {
     });
     this.timeline = new TimelinePanel(this.require('#timeline-host'), {
       onSelectIKTarget: (object) => this.selectObject(object),
+      onBakePhysics: () => {
+        this.pushHistory();
+        this.setStatus('Physics baked into animation clips', 'info');
+      },
     });
     const initialSettings: SettingsState = {
       theme: this.theme.getMode(),
