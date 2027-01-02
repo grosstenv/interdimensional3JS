@@ -158,6 +158,14 @@ export default async function ({ studio, geo, mat, rig, anim }: StudioContext) {
     target: [0, 1.0, 1.4],
     iterations: 32,
     tolerance: 0.004,
+    poleTarget: [0, 1.5, 0.5],
+    poleTargetName: 'ikPole_reach',
+    constraints: {
+      axis1: { min: [-4, -150, -4], max: [4, 150, 4] },
+      axis2: { min: [-120, -10, -8], max: [65, 10, 8] },
+      axis3: { min: [-140, -10, -8], max: [140, 10, 8] },
+      axis4: { min: [-180, -90, -90], max: [180, 90, 90] },
+    },
   });
 
   studio.clips.push(

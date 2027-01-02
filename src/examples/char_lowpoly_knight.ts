@@ -151,13 +151,23 @@ export default async function ({ studio, geo, mat, rig, anim }: StudioContext) {
     name: 'legL',
     bones: ['upperLegL', 'lowerLegL'],
     target: [0.2, 0.08, 0],
-    pole: [0.22, 0.45, 0.6],
+    poleTarget: [0.22, 0.45, 0.6],
+    poleTargetName: 'ikPole_legL',
+    constraints: {
+      upperLegL: { min: [-120, -25, -18], max: [25, 25, 18] },
+      lowerLegL: { min: [0, -8, -6], max: [145, 8, 6] },
+    },
   });
   const legR = rig.addIKChain(skeleton, {
     name: 'legR',
     bones: ['upperLegR', 'lowerLegR'],
     target: [-0.2, 0.08, 0],
-    pole: [-0.22, 0.45, 0.6],
+    poleTarget: [-0.22, 0.45, 0.6],
+    poleTargetName: 'ikPole_legR',
+    constraints: {
+      upperLegR: { min: [-120, -25, -18], max: [25, 25, 18] },
+      lowerLegR: { min: [0, -8, -6], max: [145, 8, 6] },
+    },
   });
 
   // ---- IK walk cycle ----
